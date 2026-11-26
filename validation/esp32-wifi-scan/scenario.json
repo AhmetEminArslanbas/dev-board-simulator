@@ -1,0 +1,16 @@
+{
+  "title": "ESP32 WiFiScan: iki ağ bulunur",
+  "source": "core:esp32/WiFi/examples/WiFiScan/WiFiScan.ino",
+  "until": "12s",
+  "expect": [
+    "Setup done",
+    "Scan done",
+    "2 networks found",
+    "HomeWiFi",
+    "GuestNet",
+    "open"
+  ],
+  "notExpect": [
+    "no networks found"
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "title": "Button: butona basınca pin 13 yükselir",
+  "source": "builtin:Button",
+  "until": "1200ms",
+  "expect": [],
+  "inputs": [
+    {
+      "at": "300ms",
+      "part": "btn",
+      "action": "press"
+    },
+    {
+      "at": "800ms",
+      "part": "btn",
+      "action": "release"
+    }
+  ],
+  "pins": [
+    {
+      "part": "uno",
+      "pin": "13",
+      "check": "edges",
+      "min": 1,
+      "max": 20,
+      "count": 1,
+      "after": "300ms"
+    }
+  ]
+}

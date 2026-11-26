@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "tft1",
+      "type": "ili9341",
+      "x": 320,
+      "y": 0
+    }
+  ],
+  "wires": [
+    {
+      "from": "uno.GND.2",
+      "to": "tft1.GND"
+    },
+    {
+      "from": "uno.5V",
+      "to": "tft1.VCC"
+    },
+    {
+      "from": "uno.5V",
+      "to": "tft1.LED"
+    },
+    {
+      "from": "uno.10",
+      "to": "tft1.CS"
+    },
+    {
+      "from": "uno.9",
+      "to": "tft1.D/C"
+    },
+    {
+      "from": "uno.11",
+      "to": "tft1.MOSI"
+    },
+    {
+      "from": "uno.13",
+      "to": "tft1.SCK"
+    },
+    {
+      "from": "uno.12",
+      "to": "tft1.MISO"
+    }
+  ],
+  "sketches": {}
+}

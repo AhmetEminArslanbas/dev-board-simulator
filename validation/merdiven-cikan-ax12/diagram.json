@@ -1,0 +1,230 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "ax5",
+      "type": "ax12a",
+      "x": 320,
+      "y": 0,
+      "props": {
+        "servoId": 5
+      }
+    },
+    {
+      "id": "ax6",
+      "type": "ax12a",
+      "x": 320,
+      "y": 0,
+      "props": {
+        "servoId": 6
+      }
+    },
+    {
+      "id": "ax7",
+      "type": "ax12a",
+      "x": 320,
+      "y": 0,
+      "props": {
+        "servoId": 7
+      }
+    },
+    {
+      "id": "ax8",
+      "type": "ax12a",
+      "x": 320,
+      "y": 0,
+      "props": {
+        "servoId": 8
+      }
+    },
+    {
+      "id": "ax9",
+      "type": "ax12a",
+      "x": 320,
+      "y": 0,
+      "props": {
+        "servoId": 9
+      }
+    },
+    {
+      "id": "bat",
+      "type": "battery",
+      "x": 320,
+      "y": 0,
+      "props": {
+        "voltage": 12
+      }
+    },
+    {
+      "id": "color",
+      "type": "tcs34725",
+      "x": 320,
+      "y": 0,
+      "props": {
+        "red": 40,
+        "green": 200,
+        "blue": 40,
+        "brightness": 10
+      }
+    },
+    {
+      "id": "sonarF",
+      "type": "hc-sr04",
+      "x": 320,
+      "y": 0,
+      "props": {
+        "distance": 60
+      }
+    },
+    {
+      "id": "sonarB",
+      "type": "hc-sr04",
+      "x": 320,
+      "y": 0,
+      "props": {
+        "distance": 120
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "bat.+",
+      "to": "ax5.VCC"
+    },
+    {
+      "from": "bat.+",
+      "to": "ax6.VCC"
+    },
+    {
+      "from": "bat.+",
+      "to": "ax7.VCC"
+    },
+    {
+      "from": "bat.+",
+      "to": "ax8.VCC"
+    },
+    {
+      "from": "bat.+",
+      "to": "ax9.VCC"
+    },
+    {
+      "from": "bat.-",
+      "to": "ax5.GND"
+    },
+    {
+      "from": "bat.-",
+      "to": "ax6.GND"
+    },
+    {
+      "from": "bat.-",
+      "to": "ax7.GND"
+    },
+    {
+      "from": "bat.-",
+      "to": "ax8.GND"
+    },
+    {
+      "from": "bat.-",
+      "to": "ax9.GND"
+    },
+    {
+      "from": "bat.-",
+      "to": "uno.GND.1"
+    },
+    {
+      "from": "uno.1",
+      "to": "ax5.TX"
+    },
+    {
+      "from": "uno.1",
+      "to": "ax6.TX"
+    },
+    {
+      "from": "uno.1",
+      "to": "ax7.TX"
+    },
+    {
+      "from": "uno.1",
+      "to": "ax8.TX"
+    },
+    {
+      "from": "uno.1",
+      "to": "ax9.TX"
+    },
+    {
+      "from": "uno.0",
+      "to": "ax5.RX"
+    },
+    {
+      "from": "uno.0",
+      "to": "ax6.RX"
+    },
+    {
+      "from": "uno.0",
+      "to": "ax7.RX"
+    },
+    {
+      "from": "uno.0",
+      "to": "ax8.RX"
+    },
+    {
+      "from": "uno.0",
+      "to": "ax9.RX"
+    },
+    {
+      "from": "uno.5V",
+      "to": "color.VIN"
+    },
+    {
+      "from": "uno.GND.1",
+      "to": "color.GND"
+    },
+    {
+      "from": "uno.A4",
+      "to": "color.SDA"
+    },
+    {
+      "from": "uno.A5",
+      "to": "color.SCL"
+    },
+    {
+      "from": "uno.5V",
+      "to": "sonarF.VCC"
+    },
+    {
+      "from": "uno.GND.1",
+      "to": "sonarF.GND"
+    },
+    {
+      "from": "uno.11",
+      "to": "sonarF.TRIG"
+    },
+    {
+      "from": "uno.10",
+      "to": "sonarF.ECHO"
+    },
+    {
+      "from": "uno.5V",
+      "to": "sonarB.VCC"
+    },
+    {
+      "from": "uno.GND.1",
+      "to": "sonarB.GND"
+    },
+    {
+      "from": "uno.8",
+      "to": "sonarB.TRIG"
+    },
+    {
+      "from": "uno.9",
+      "to": "sonarB.ECHO"
+    }
+  ],
+  "sketches": {}
+}

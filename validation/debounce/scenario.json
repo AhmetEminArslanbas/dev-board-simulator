@@ -1,0 +1,47 @@
+{
+  "title": "Debounce: sekmeli butonda tek basışta LED bir kez değişir",
+  "source": "builtin:Debounce",
+  "until": "1800ms",
+  "expect": [],
+  "inputs": [
+    {
+      "at": "300ms",
+      "part": "btn",
+      "action": "press"
+    },
+    {
+      "at": "600ms",
+      "part": "btn",
+      "action": "release"
+    },
+    {
+      "at": "1000ms",
+      "part": "btn",
+      "action": "press"
+    },
+    {
+      "at": "1300ms",
+      "part": "btn",
+      "action": "release"
+    }
+  ],
+  "pins": [
+    {
+      "part": "uno",
+      "pin": "13",
+      "check": "low-time",
+      "min": 690,
+      "max": 770,
+      "count": 1,
+      "after": "100ms"
+    },
+    {
+      "part": "uno",
+      "pin": "13",
+      "check": "edges",
+      "min": 1,
+      "max": 2,
+      "count": 1
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "title": "DallasTemperature Simple: DS18B20 21,5 C",
+  "source": "DallasTemperature/examples/Simple/Simple.ino",
+  "until": "3s",
+  "expect": [
+    "Temperature for the device 1 \\(index 0\\) is: 21\\.5"
+  ]
+}

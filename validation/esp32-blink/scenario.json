@@ -1,0 +1,31 @@
+{
+  "title": "ESP32 Blink: GPIO2 1 s yanık / 1 s sönük",
+  "source": "builtin:Blink",
+  "until": "8s",
+  "expect": [],
+  "patches": [
+    {
+      "find": "LED_BUILTIN",
+      "replace": "2"
+    }
+  ],
+  "note": "esp32-devkit için seçili kart tanımı LED_BUILTIN sabitini sağlamıyor; yerleşik LED GPIO2 olduğundan yalnız bu sabit 2 ile değiştirildi.",
+  "pins": [
+    {
+      "part": "esp32",
+      "pin": "D2",
+      "check": "high-time",
+      "min": 900,
+      "max": 1100,
+      "count": 2
+    },
+    {
+      "part": "esp32",
+      "pin": "D2",
+      "check": "period",
+      "min": 1900,
+      "max": 2100,
+      "count": 2
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "gps",
+      "type": "neo6m",
+      "x": 320,
+      "y": 0,
+      "props": {
+        "latitude": 39.9334,
+        "longitude": 32.8597,
+        "altitude": 850,
+        "speed": 12,
+        "satellites": 8,
+        "fix": true
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "gps.TX",
+      "to": "uno.4"
+    },
+    {
+      "from": "uno.3",
+      "to": "gps.RX"
+    },
+    {
+      "from": "uno.5V",
+      "to": "gps.VCC"
+    },
+    {
+      "from": "uno.GND.1",
+      "to": "gps.GND"
+    }
+  ],
+  "sketches": {}
+}

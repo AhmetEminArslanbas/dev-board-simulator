@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "parts": [
+    { "id": "esp32", "type": "esp32-devkit", "x": 0, "y": 0 },
+    {
+      "id": "gps",
+      "type": "neo6m",
+      "x": 300,
+      "y": -20,
+      "props": { "latitude": 41.0082, "longitude": 28.9784, "altitude": 40, "speed": 0, "satellites": 8, "fix": true }
+    }
+  ],
+  "wires": [
+    { "from": "esp32.3V3", "to": "gps.VCC", "color": "#d63031" },
+    { "from": "esp32.GND.1", "to": "gps.GND", "color": "#222222" },
+    { "from": "gps.TX", "to": "esp32.RX2", "color": "#2d7dff" },
+    { "from": "esp32.TX2", "to": "gps.RX", "color": "#ff9f1a" }
+  ],
+  "sketches": {}
+}

@@ -1,0 +1,14 @@
+{
+  "title": "FastLED Blink: tek NeoPixel yanıp söner",
+  "source": "FastLED/examples/Blink/Blink.ino",
+  "until": "2300ms",
+  "expect": [],
+  "state": [
+    {
+      "part": "px1",
+      "key": "colors",
+      "kind": "nonzero",
+      "min": 1
+    }
+  ]
+}

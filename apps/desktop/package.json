@@ -1,0 +1,83 @@
+{
+  "name": "@sim/desktop",
+  "version": "0.1.0",
+  "license": "GPL-3.0-only",
+  "private": true,
+  "description": "Arduino Simulasyon",
+  "author": "Ahmet Emin Arslanbaş",
+  "main": "out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "pack": "electron-vite build && electron-builder --win --dir",
+    "dist": "powershell -NoProfile -ExecutionPolicy Bypass -File ../../tools/stage-arduino-seed.ps1 && electron-vite build && electron-builder --win nsis"
+  },
+  "build": {
+    "appId": "local.arduino-simulasyon",
+    "electronVersion": "45.4.1",
+    "productName": "Arduino Simulasyon",
+    "directories": {
+      "output": "../../release"
+    },
+    "files": [
+      "out/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../../tools/arduino-cli",
+        "to": "arduino-cli",
+        "filter": [
+          "arduino-cli.exe",
+          "LICENSE.txt"
+        ]
+      },
+      {
+        "from": "../../tools/arduino-seed",
+        "to": "arduino-seed"
+      },
+      {
+        "from": "../../tools/qemu-esp32-custom",
+        "to": "qemu-esp32-custom"
+      },
+      {
+        "from": "../../packages/mcu-esp32/firmware/libraries",
+        "to": "esp32-libraries"
+      },
+      {
+        "from": "../../examples",
+        "to": "examples"
+      }
+    ],
+    "asar": true,
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  },
+  "devDependencies": {
+    "@monaco-editor/react": "^4.7.0",
+    "@sim/compiler": "*",
+    "@sim/core": "*",
+    "@sim/mcu-avr": "*",
+    "@sim/mcu-esp32": "*",
+    "@sim/mcu-rp2040": "*",
+    "@sim/parts": "*",
+    "@sim/project": "*",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "@wokwi/elements": "^1.9.2",
+    "electron": "^45.4.1",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "monaco-editor": "^0.58.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^8.3.8"
+  }
+}

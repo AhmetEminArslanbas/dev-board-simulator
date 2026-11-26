@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "btn",
+      "type": "pushbutton",
+      "x": 320,
+      "y": 0
+    },
+    {
+      "id": "rpd",
+      "type": "resistor",
+      "x": 320,
+      "y": 120,
+      "props": {
+        "resistance": 10000
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "btn.1.l",
+      "to": "uno.5V"
+    },
+    {
+      "from": "btn.2.r",
+      "to": "uno.2"
+    },
+    {
+      "from": "rpd.1",
+      "to": "uno.2"
+    },
+    {
+      "from": "rpd.2",
+      "to": "uno.GND.2"
+    }
+  ],
+  "sketches": {}
+}

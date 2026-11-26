@@ -1,0 +1,14 @@
+{
+  "title": "Adafruit_NeoPixel strandtest: 60 pikselde colorWipe",
+  "source": "Adafruit_NeoPixel/examples/strandtest/strandtest.ino",
+  "until": "2500ms",
+  "expect": [],
+  "state": [
+    {
+      "part": "strip1",
+      "key": "colors",
+      "kind": "nonzero",
+      "min": 10
+    }
+  ]
+}

@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "acc",
+      "type": "adxl345",
+      "x": 320,
+      "y": 0,
+      "props": {
+        "ax": 0,
+        "ay": 0.5,
+        "az": 0.866
+      }
+    },
+    {
+      "id": "gyro",
+      "type": "itg3200",
+      "x": 320,
+      "y": 0,
+      "props": {
+        "gx": 10,
+        "gy": 0,
+        "gz": 0
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "uno.5V",
+      "to": "acc.VCC"
+    },
+    {
+      "from": "uno.GND.1",
+      "to": "acc.GND"
+    },
+    {
+      "from": "uno.A4",
+      "to": "acc.SDA"
+    },
+    {
+      "from": "uno.A5",
+      "to": "acc.SCL"
+    },
+    {
+      "from": "uno.5V",
+      "to": "gyro.VCC"
+    },
+    {
+      "from": "uno.GND.1",
+      "to": "gyro.GND"
+    },
+    {
+      "from": "uno.A4",
+      "to": "gyro.SDA"
+    },
+    {
+      "from": "uno.A5",
+      "to": "gyro.SCL"
+    }
+  ],
+  "sketches": {}
+}

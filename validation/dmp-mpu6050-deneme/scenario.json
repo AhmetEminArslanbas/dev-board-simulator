@@ -1,0 +1,9 @@
+{
+  "title": "Kullanıcı çizimi mpu_6050_deneme: MPU6050 DMP (MotionApps 2.0) yaw/pitch/roll",
+  "source": "sketch:mpu_6050_deneme",
+  "libraries": ["MPU6050"],
+  "until": "12s",
+  "expect": ["gyr_x: ", "gyr_x: 30\\.\\d+\\s+gyr_y: -?0\\.\\d+\\s+gyr_z: -?0\\.\\d+"],
+  "notExpect": ["connection failed"],
+  "note": "Çizim kullanıcının Arduino klasöründen okunur (ARDUINO_SKETCHBOOK). AD0 5V'a bağlı (0x69). Eğim ay=0.5/az=0.866 -> 30 derece (çizimde eksen adları gyr_x=pitch). Çizimdeki ofset sabitleri gerçek çipe aittir; model ofset yazmaçlarını saklar ama çıkışa uygulamaz."
+}

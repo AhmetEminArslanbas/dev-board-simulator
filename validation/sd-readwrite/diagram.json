@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "sd",
+      "type": "sd-card",
+      "x": 320,
+      "y": 0
+    }
+  ],
+  "wires": [
+    {
+      "from": "uno.10",
+      "to": "sd.CS"
+    },
+    {
+      "from": "uno.13",
+      "to": "sd.SCK"
+    },
+    {
+      "from": "uno.11",
+      "to": "sd.MOSI"
+    },
+    {
+      "from": "uno.12",
+      "to": "sd.MISO"
+    },
+    {
+      "from": "uno.5V",
+      "to": "sd.VCC"
+    },
+    {
+      "from": "uno.GND.1",
+      "to": "sd.GND"
+    }
+  ],
+  "sketches": {}
+}

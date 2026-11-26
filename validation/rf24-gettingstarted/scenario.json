@@ -1,0 +1,38 @@
+{
+  "title": "RF24 GettingStarted: iki kart, 0 numaralı radyo gönderir",
+  "source": {
+    "tx": "RF24/examples/GettingStarted/GettingStarted.ino",
+    "rx": "RF24/examples/GettingStarted/GettingStarted.ino"
+  },
+  "until": "5s",
+  "expect": [
+    "radioNumber = 0",
+    "radioNumber = 1",
+    "Transmission successful!",
+    "Received 4 bytes on pipe 1: 0\\.0"
+  ],
+  "notExpect": [
+    "not responding",
+    "Transmission failed"
+  ],
+  "inputs": [
+    {
+      "at": "500ms",
+      "part": "tx",
+      "action": "serial",
+      "text": "0\n"
+    },
+    {
+      "at": "700ms",
+      "part": "rx",
+      "action": "serial",
+      "text": "1\n"
+    },
+    {
+      "at": "1500ms",
+      "part": "tx",
+      "action": "serial",
+      "text": "T"
+    }
+  ]
+}

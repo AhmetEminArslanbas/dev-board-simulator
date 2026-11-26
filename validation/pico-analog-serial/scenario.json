@@ -1,0 +1,8 @@
+{
+  "title": "Pico AnalogReadSerial: GP26 ~512 (10 bit)",
+  "source": "builtin:AnalogReadSerial",
+  "until": "1500ms",
+  "expect": [
+    "^5(0|1)\\d$"
+  ]
+}

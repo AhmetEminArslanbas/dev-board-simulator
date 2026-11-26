@@ -1,0 +1,15 @@
+{
+  "title": "FreeSixIMU: ADXL345 + ITG3200 ham değerler",
+  "source": "builtin:FreeSixRaw",
+  "libraries": [
+    "FreeSixIMU-master"
+  ],
+  "until": "6s",
+  "expect": [
+    "^[0-9-]+ 12[78] 22[0-9] 14[0-9] [0-9-]+ [0-9-]+ "
+  ],
+  "notExpect": [
+    "nan"
+  ],
+  "note": "FreeSixIMU getQ süzgeci sixDOF_Example döngüsünde 0.00 bastığı için (kütüphanenin Madgwick sayısal davranışı) ham değerler ve q yazdıran kısa çizim kullanıldı. ADXL: ay=0.5 g -> 128, az=0.866 g -> 222; ITG: 10 deg/s -> 144."
+}

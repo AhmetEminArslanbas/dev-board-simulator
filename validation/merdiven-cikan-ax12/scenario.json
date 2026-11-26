@@ -1,0 +1,46 @@
+{
+  "title": "Kullanıcı çizimi merdiven_cikan: 5 AX-12A + TCS34725 + 2 NewPing (HC-SR04)",
+  "source": "sketch:merdiven_cikan",
+  "libraries": [
+    "NewPing",
+    "AX-12A",
+    "Adafruit_TCS34725",
+    "Servo-master"
+  ],
+  "until": "6s",
+  "expect": [
+    "."
+  ],
+  "state": [
+    {
+      "part": "ax5",
+      "key": "commands",
+      "kind": "number",
+      "min": 1
+    },
+    {
+      "part": "ax6",
+      "key": "commands",
+      "kind": "number",
+      "min": 1
+    },
+    {
+      "part": "ax7",
+      "key": "commands",
+      "kind": "number",
+      "min": 1
+    },
+    {
+      "part": "ax8",
+      "key": "commands",
+      "kind": "number",
+      "min": 1
+    },
+    {
+      "part": "ax9",
+      "key": "commands",
+      "kind": "number",
+      "min": 1
+    }
+  ]
+}

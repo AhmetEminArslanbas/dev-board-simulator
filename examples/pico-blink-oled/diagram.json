@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "parts": [
+    { "id": "pico", "type": "pi-pico", "x": 0, "y": 0, "props": { "clockMHz": 25 } },
+    { "id": "oled1", "type": "ssd1306", "x": 220, "y": 10, "props": { "address": "0x3C" } },
+    { "id": "btn", "type": "pushbutton", "x": -130, "y": 150, "rotate": 180 }
+  ],
+  "wires": [
+    { "from": "pico.GP4", "to": "oled1.DATA", "color": "#2d7dff" },
+    { "from": "pico.GP5", "to": "oled1.CLK", "color": "#ff9f1a" },
+    { "from": "pico.3V3", "to": "oled1.VIN", "color": "#d63031" },
+    { "from": "pico.GND.2", "to": "oled1.GND", "color": "#222222" },
+    { "from": "pico.GP14", "to": "btn.1.l", "color": "#2ecc71" },
+    { "from": "btn.2.r", "to": "pico.GND.3", "color": "#222222" }
+  ],
+  "sketches": {}
+}

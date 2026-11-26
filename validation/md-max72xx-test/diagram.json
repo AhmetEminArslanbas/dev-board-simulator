@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "max1",
+      "type": "max7219",
+      "x": 320,
+      "y": 0,
+      "props": {
+        "chain": 11
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "uno.11",
+      "to": "max1.DIN"
+    },
+    {
+      "from": "uno.13",
+      "to": "max1.CLK"
+    },
+    {
+      "from": "uno.10",
+      "to": "max1.CS"
+    },
+    {
+      "from": "uno.5V",
+      "to": "max1.VCC"
+    },
+    {
+      "from": "uno.GND.1",
+      "to": "max1.GND"
+    }
+  ],
+  "sketches": {}
+}

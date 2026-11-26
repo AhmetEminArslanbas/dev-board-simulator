@@ -1,0 +1,13 @@
+{
+  "title": "DHTtester: DHT22 24 C / %45",
+  "source": "DHT_sensor_library/examples/DHTtester/DHTtester.ino",
+  "until": "5s",
+  "expect": [
+    "DHTxx test!",
+    "Humidity: 45\\.00%\\s+Temperature: 24\\.00",
+    "Heat index"
+  ],
+  "notExpect": [
+    "Failed to read"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "title": "MS5611: PROM CRC ve D1/D2 dönüşümü (ham Wire çizimi)",
+  "source": "builtin:Ms5611Raw",
+  "until": "4s",
+  "expect": [
+    "CRC ok",
+    "T 21\\.[45]\\d P 100[45]\\.\\d+"
+  ],
+  "notExpect": [
+    "CRC bad"
+  ]
+}

@@ -1,0 +1,174 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "shield",
+      "type": "motor-shield",
+      "x": 320,
+      "y": 0
+    },
+    {
+      "id": "bat",
+      "type": "battery",
+      "x": 320,
+      "y": 0,
+      "props": {
+        "voltage": 9
+      }
+    },
+    {
+      "id": "mR",
+      "type": "dc-motor",
+      "x": 320,
+      "y": 0
+    },
+    {
+      "id": "mL",
+      "type": "dc-motor",
+      "x": 320,
+      "y": 0
+    },
+    {
+      "id": "qa",
+      "type": "qtr-8a",
+      "x": 320,
+      "y": 0
+    },
+    {
+      "id": "qb",
+      "type": "qtr-8a",
+      "x": 320,
+      "y": 0
+    },
+    {
+      "id": "obstacle",
+      "type": "slide-switch",
+      "x": 320,
+      "y": 0,
+      "props": {
+        "value": 1
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "bat.+",
+      "to": "shield.VIN"
+    },
+    {
+      "from": "bat.-",
+      "to": "uno.GND.1"
+    },
+    {
+      "from": "uno.GND.2",
+      "to": "shield.GND"
+    },
+    {
+      "from": "uno.12",
+      "to": "shield.DIR_LATCH"
+    },
+    {
+      "from": "uno.4",
+      "to": "shield.DIR_CLK"
+    },
+    {
+      "from": "uno.8",
+      "to": "shield.DIR_SER"
+    },
+    {
+      "from": "uno.7",
+      "to": "shield.DIR_EN"
+    },
+    {
+      "from": "uno.11",
+      "to": "shield.PWM1"
+    },
+    {
+      "from": "uno.3",
+      "to": "shield.PWM2"
+    },
+    {
+      "from": "uno.5",
+      "to": "shield.PWM3"
+    },
+    {
+      "from": "uno.6",
+      "to": "shield.PWM4"
+    },
+    {
+      "from": "shield.M4A",
+      "to": "mR.M+"
+    },
+    {
+      "from": "shield.M4B",
+      "to": "mR.M-"
+    },
+    {
+      "from": "shield.M2A",
+      "to": "mL.M+"
+    },
+    {
+      "from": "shield.M2B",
+      "to": "mL.M-"
+    },
+    {
+      "from": "uno.5V",
+      "to": "qa.VCC"
+    },
+    {
+      "from": "uno.GND.1",
+      "to": "qa.GND"
+    },
+    {
+      "from": "uno.A3",
+      "to": "qa.1"
+    },
+    {
+      "from": "uno.A4",
+      "to": "qa.2"
+    },
+    {
+      "from": "uno.A5",
+      "to": "qa.3"
+    },
+    {
+      "from": "uno.5V",
+      "to": "qb.VCC"
+    },
+    {
+      "from": "uno.GND.1",
+      "to": "qb.GND"
+    },
+    {
+      "from": "uno.A0",
+      "to": "qb.1"
+    },
+    {
+      "from": "uno.A1",
+      "to": "qb.2"
+    },
+    {
+      "from": "uno.A2",
+      "to": "qb.3"
+    },
+    {
+      "from": "uno.5V",
+      "to": "obstacle.1"
+    },
+    {
+      "from": "uno.GND.1",
+      "to": "obstacle.3"
+    },
+    {
+      "from": "uno.9",
+      "to": "obstacle.2"
+    }
+  ],
+  "sketches": {}
+}

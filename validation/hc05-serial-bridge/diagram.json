@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "bt",
+      "type": "hc05",
+      "x": 320,
+      "y": 0,
+      "props": {
+        "baud": 4800
+      }
+    },
+    {
+      "id": "phone",
+      "type": "bt-phone",
+      "x": 640,
+      "y": 0,
+      "props": {}
+    }
+  ],
+  "wires": [
+    {
+      "from": "uno.10",
+      "to": "bt.TXD"
+    },
+    {
+      "from": "uno.11",
+      "to": "bt.RXD"
+    },
+    {
+      "from": "uno.5V",
+      "to": "bt.VCC"
+    },
+    {
+      "from": "uno.GND.1",
+      "to": "bt.GND"
+    }
+  ],
+  "sketches": {}
+}

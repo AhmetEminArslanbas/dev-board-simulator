@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "esp",
+      "type": "esp32-devkit",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "phone",
+      "type": "ble-phone",
+      "x": 400,
+      "y": 0,
+      "props": {}
+    }
+  ],
+  "wires": [],
+  "sketches": {}
+}

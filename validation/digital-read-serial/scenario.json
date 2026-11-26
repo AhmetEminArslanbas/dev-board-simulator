@@ -1,0 +1,21 @@
+{
+  "title": "DigitalReadSerial: buton 0 -> 1 -> 0",
+  "source": "builtin:DigitalReadSerial",
+  "until": "1500ms",
+  "expect": [
+    "^0$",
+    "^1$"
+  ],
+  "inputs": [
+    {
+      "at": "500ms",
+      "part": "btn",
+      "action": "press"
+    },
+    {
+      "at": "1s",
+      "part": "btn",
+      "action": "release"
+    }
+  ]
+}

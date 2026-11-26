@@ -1,0 +1,51 @@
+{
+  "title": "KY-040 enkoder: +3 çentik, -1 çentik ve buton basımı",
+  "source": "builtin:ai-ky040",
+  "until": "1800ms",
+  "expect": [
+    "KY-040 ready",
+    "Pos: 3$",
+    "Pos: 2$",
+    "SW: PRESSED"
+  ],
+  "inputs": [
+    {
+      "at": "300ms",
+      "part": "enc1",
+      "action": "set",
+      "key": "rotate",
+      "value": 1
+    },
+    {
+      "at": "500ms",
+      "part": "enc1",
+      "action": "set",
+      "key": "rotate",
+      "value": 1
+    },
+    {
+      "at": "700ms",
+      "part": "enc1",
+      "action": "set",
+      "key": "rotate",
+      "value": 1
+    },
+    {
+      "at": "900ms",
+      "part": "enc1",
+      "action": "set",
+      "key": "rotate",
+      "value": -1
+    },
+    {
+      "at": "1100ms",
+      "part": "enc1",
+      "action": "press"
+    },
+    {
+      "at": "1300ms",
+      "part": "enc1",
+      "action": "release"
+    }
+  ]
+}

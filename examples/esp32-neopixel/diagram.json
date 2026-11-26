@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "parts": [
+    { "id": "esp32", "type": "esp32-devkit", "x": 0, "y": 0 },
+    { "id": "strip1", "type": "neopixel-matrix", "x": 300, "y": 20, "props": { "rows": 1, "cols": 8 } }
+  ],
+  "wires": [
+    { "from": "esp32.VIN", "to": "strip1.VCC", "color": "#d63031" },
+    { "from": "esp32.GND.2", "to": "strip1.GND", "color": "#222222" },
+    { "from": "esp32.D4", "to": "strip1.DIN", "color": "#2d7dff" }
+  ],
+  "sketches": {}
+}

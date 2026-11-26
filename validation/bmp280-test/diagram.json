@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "bmp1",
+      "type": "bmp280",
+      "x": 320,
+      "y": 0,
+      "props": {
+        "address": "0x77",
+        "temperature": 24,
+        "pressure": 1013.25
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "uno.5V",
+      "to": "bmp1.VCC"
+    },
+    {
+      "from": "uno.GND.1",
+      "to": "bmp1.GND"
+    },
+    {
+      "from": "uno.A4",
+      "to": "bmp1.SDA"
+    },
+    {
+      "from": "uno.A5",
+      "to": "bmp1.SCL"
+    }
+  ],
+  "sketches": {}
+}

@@ -1,0 +1,18 @@
+{
+  "title": "Fade: pin 9 PWM ~490 Hz",
+  "source": "builtin:Fade",
+  "until": "2s",
+  "expect": [],
+  "pins": [
+    {
+      "part": "uno",
+      "pin": "9",
+      "check": "period",
+      "min": 2,
+      "max": 2.1,
+      "count": 50,
+      "after": "100ms",
+      "before": "1400ms"
+    }
+  ]
+}

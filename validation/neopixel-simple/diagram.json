@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "ring1",
+      "type": "neopixel-ring",
+      "x": 320,
+      "y": 0,
+      "props": {
+        "pixels": 16
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "uno.GND.2",
+      "to": "ring1.GND"
+    },
+    {
+      "from": "uno.5V",
+      "to": "ring1.VCC"
+    },
+    {
+      "from": "uno.6",
+      "to": "ring1.DIN"
+    }
+  ],
+  "sketches": {}
+}

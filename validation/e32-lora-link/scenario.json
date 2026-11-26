@@ -1,0 +1,17 @@
+{
+  "title": "EBYTE E32: parametre okuma/yazma ve iki modül arası şeffaf mod",
+  "source": {
+    "tx": "builtin:E32Sender",
+    "rx": "builtin:E32Receiver"
+  },
+  "until": "14s",
+  "expect": [
+    "PARAMS C0 0 0 1A 17 44",
+    "PARAMS2 C0 0 1 1A 10 44",
+    "receiver ready",
+    "PING 3"
+  ],
+  "notExpect": [
+    "PING 0\\nPING 0"
+  ]
+}

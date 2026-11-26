@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@sim/core": ["packages/sim-core/src/index.ts"],
+      "@sim/mcu-avr": ["packages/mcu-avr/src/index.ts"],
+      "@sim/compiler": ["packages/compiler/src/index.ts"],
+      "@sim/parts": ["packages/parts/src/index.ts"]
+    }
+  },
+  "include": ["packages/*/src/**/*.ts", "packages/*/test/**/*.ts", "validation/**/*.ts", "apps/desktop/src/**/*.ts", "apps/desktop/src/**/*.tsx"]
+}

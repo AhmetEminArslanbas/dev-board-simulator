@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "kp",
+      "type": "membrane-keypad",
+      "x": 320,
+      "y": 0
+    }
+  ],
+  "wires": [
+    {
+      "from": "uno.5",
+      "to": "kp.R1"
+    },
+    {
+      "from": "uno.4",
+      "to": "kp.R2"
+    },
+    {
+      "from": "uno.3",
+      "to": "kp.R3"
+    },
+    {
+      "from": "uno.2",
+      "to": "kp.R4"
+    },
+    {
+      "from": "uno.8",
+      "to": "kp.C1"
+    },
+    {
+      "from": "uno.7",
+      "to": "kp.C2"
+    },
+    {
+      "from": "uno.6",
+      "to": "kp.C3"
+    }
+  ],
+  "sketches": {}
+}

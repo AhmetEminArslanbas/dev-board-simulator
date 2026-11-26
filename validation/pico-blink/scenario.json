@@ -1,0 +1,16 @@
+{
+  "title": "Pico Blink: GP25 1 s yanık / 1 s sönük",
+  "source": "builtin:Blink",
+  "until": "6s",
+  "expect": [],
+  "pins": [
+    {
+      "part": "pico",
+      "pin": "GP25",
+      "check": "high-time",
+      "min": 990,
+      "max": 1010,
+      "count": 2
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "title": "Serial.read: gelen \"Hi\" baytları 72 ve 105 olarak yankılanır",
+  "source": "builtin:SerialReadEcho",
+  "until": "800ms",
+  "expect": [
+    "^I received: 72$",
+    "^I received: 105$"
+  ],
+  "inputs": [
+    {
+      "at": "200ms",
+      "part": "uno",
+      "action": "serial",
+      "text": "Hi"
+    }
+  ]
+}

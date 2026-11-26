@@ -1,0 +1,25 @@
+{
+  "title": "Röle Blink: 2 s periyot, röle durumu pin 7 ile uyumlu",
+  "source": "builtin:RelayBlink",
+  "until": "5500ms",
+  "expect": [],
+  "pins": [
+    {
+      "part": "uno",
+      "pin": "7",
+      "check": "period",
+      "min": 1990,
+      "max": 2010,
+      "count": 2
+    }
+  ],
+  "state": [
+    {
+      "part": "relay",
+      "key": "on",
+      "kind": "number",
+      "min": 0,
+      "max": 0
+    }
+  ]
+}

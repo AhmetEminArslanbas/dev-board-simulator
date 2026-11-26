@@ -1,0 +1,16 @@
+{
+  "title": "toneMelody: pin 8 üzerinde 196-262 Hz notalar",
+  "source": "builtin:ToneMelody",
+  "until": "2500ms",
+  "expect": [],
+  "pins": [
+    {
+      "part": "uno",
+      "pin": "8",
+      "check": "edges",
+      "min": 330,
+      "max": 370,
+      "count": 1
+    }
+  ]
+}

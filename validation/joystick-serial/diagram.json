@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "joy",
+      "type": "analog-joystick",
+      "x": 3260,
+      "y": 0
+    }
+  ],
+  "wires": [
+    {
+      "from": "uno.5V",
+      "to": "joy.VCC"
+    },
+    {
+      "from": "uno.GND.1",
+      "to": "joy.GND"
+    },
+    {
+      "from": "uno.A0",
+      "to": "joy.HORZ"
+    },
+    {
+      "from": "uno.A1",
+      "to": "joy.VERT"
+    },
+    {
+      "from": "uno.2",
+      "to": "joy.SEL"
+    }
+  ],
+  "sketches": {}
+}

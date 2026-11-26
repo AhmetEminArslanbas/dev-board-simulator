@@ -1,0 +1,13 @@
+{
+  "name": "@sim/mcu-esp32",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./node": "./src/node-host.ts",
+    "./boards": "./src/boards.ts"
+  },
+  "dependencies": { "@sim/core": "*", "@sim/parts": "*" }
+}

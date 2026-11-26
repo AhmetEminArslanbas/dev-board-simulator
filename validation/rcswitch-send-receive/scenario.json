@@ -1,0 +1,11 @@
+{
+  "title": "rc-switch SendDemo -> ReceiveDemo_Simple (433 MHz)",
+  "source": {
+    "tx": "rc-switch/examples/SendDemo/SendDemo.ino",
+    "rx": "rc-switch/examples/ReceiveDemo_Simple/ReceiveDemo_Simple.ino"
+  },
+  "until": "4s",
+  "expect": [
+    "Received 5393 / 24bit Protocol: 1"
+  ]
+}

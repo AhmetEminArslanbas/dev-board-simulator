@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "parts": [
+    { "id": "esp32", "type": "esp32-devkit", "x": 0, "y": 0 },
+    {
+      "id": "sbus",
+      "type": "sbus-receiver",
+      "x": 420,
+      "y": 0,
+      "props": { "inverted": true, "ch1": 1600, "ch3": 1200, "ch5": 1000, "ch7": 1800, "ch12": 1000 }
+    }
+  ],
+  "wires": [
+    { "from": "esp32.VIN", "to": "sbus.VCC" },
+    { "from": "esp32.GND.1", "to": "sbus.GND" },
+    { "from": "sbus.SBUS", "to": "esp32.RX2" }
+  ],
+  "sketches": {}
+}

@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "btn",
+      "type": "pushbutton",
+      "x": 1580,
+      "y": 0,
+      "props": {
+        "bounce": false
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "btn.1.l",
+      "to": "uno.2"
+    },
+    {
+      "from": "btn.2.r",
+      "to": "uno.GND.2"
+    }
+  ],
+  "sketches": {}
+}

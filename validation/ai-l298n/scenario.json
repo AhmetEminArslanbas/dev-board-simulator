@@ -1,0 +1,25 @@
+{
+  "title": "L298N + DC motor: ileri, dur ve PWM geri sürüş",
+  "source": "builtin:ai-l298n",
+  "until": "1500ms",
+  "expect": [
+    "Motor: FWD 255",
+    "Motor: STOP",
+    "Motor: REV 180"
+  ],
+  "state": [
+    {
+      "part": "motor1",
+      "key": "rpm",
+      "kind": "number",
+      "min": -250,
+      "max": -100
+    },
+    {
+      "part": "motor1",
+      "key": "direction",
+      "kind": "text",
+      "matches": "^ccw$"
+    }
+  ]
+}

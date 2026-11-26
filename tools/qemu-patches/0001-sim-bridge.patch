@@ -1,0 +1,3116 @@
+diff --git a/accel/tcg/icount-common.c b/accel/tcg/icount-common.c
+index 30bf850..ea17518 100644
+--- a/accel/tcg/icount-common.c
++++ b/accel/tcg/icount-common.c
+@@ -47,6 +47,17 @@
+ static bool icount_sleep = true;
+ /* Arbitrarily pick 1MIPS as the minimum allowable speed.  */
+ #define MAX_ICOUNT_SHIFT 10
++/*
++ * sim-bridge: shift=auto chases real time and, after a slow start, could climb
++ * to 10 (1 us per instruction). Instruction-counted waits such as the two
++ * cores' spin handshakes around flash operations then took seconds (an ESP32
++ * spent ~3 s in NVS init before setup()). Above 5 (32 ns, 31 MIPS) firmware
++ * that keeps pace with a peripheral falls behind it: at 7 an Arduino
++ * Serial2.read() loop took ~0.5 ms per byte and never caught up with a
++ * 100 kbaud SBUS stream. A busy host now slows the simulation instead.
++ */
++#define ICOUNT_AUTO_INITIAL_SHIFT 5
++#define ICOUNT_AUTO_MAX_SHIFT 5
+ 
+ /* Do not count executed instructions */
+ ICountMode use_icount = ICOUNT_DISABLED;
+@@ -193,7 +204,7 @@ static void icount_adjust(void)
+     }
+     if (delta < 0
+         && timers_state.last_delta - ICOUNT_WOBBLE > delta * 2
+-        && timers_state.icount_time_shift < MAX_ICOUNT_SHIFT) {
++        && timers_state.icount_time_shift < ICOUNT_AUTO_MAX_SHIFT) {
+         /* The guest is getting too far behind.  Speed time up.  */
+         qatomic_set(&timers_state.icount_time_shift,
+                     timers_state.icount_time_shift + 1);
+@@ -227,6 +238,14 @@ int64_t icount_round(int64_t count)
+     return (count + (1 << shift) - 1) >> shift;
+ }
+ 
++/*
++ * Arduino Simulasyon: QEMU_CLOCK_VIRTUAL time at which the running warp must
++ * stop. The warp timer fires late on hosts with a coarse timer (about 1 ms on
++ * Windows); without this limit the virtual clock jumps past the timer that
++ * started the warp and its device sees the lateness (an RMT refill missed).
++ */
++static int64_t icount_warp_limit = INT64_MAX;
++
+ static void icount_warp_rt(void)
+ {
+     unsigned seq;
+@@ -267,10 +286,14 @@ static void icount_warp_rt(void)
+             }
+             warp_delta = MIN(warp_delta, delta);
+         }
++        if (icount_warp_limit != INT64_MAX) {
++            warp_delta = MIN(warp_delta, MAX(icount_warp_limit - icount_get_locked(), 0));
++        }
+         qatomic_set_i64(&timers_state.qemu_icount_bias,
+                         timers_state.qemu_icount_bias + warp_delta);
+     }
+     timers_state.vm_clock_warp_start = -1;
++    icount_warp_limit = INT64_MAX;
+     seqlock_write_unlock(&timers_state.vm_clock_seqlock,
+                        &timers_state.vm_clock_lock);
+ 
+@@ -291,6 +314,7 @@ static void icount_timer_cb(void *opaque)
+ void icount_start_warp_timer(void)
+ {
+     int64_t clock;
++    int64_t virtual_now;
+     int64_t deadline;
+ 
+     assert(icount_enabled());
+@@ -332,6 +356,7 @@ void icount_start_warp_timer(void)
+ 
+     /* We want to use the earliest deadline from ALL vm_clocks */
+     clock = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL_RT);
++    virtual_now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+     deadline = qemu_clock_deadline_ns_all(QEMU_CLOCK_VIRTUAL,
+                                           ~QEMU_TIMER_ATTR_EXTERNAL);
+     if (deadline < 0) {
+@@ -379,6 +404,7 @@ void icount_start_warp_timer(void)
+                 || timers_state.vm_clock_warp_start > clock) {
+                 timers_state.vm_clock_warp_start = clock;
+             }
++            icount_warp_limit = MIN(icount_warp_limit, virtual_now + deadline);
+             seqlock_write_unlock(&timers_state.vm_clock_seqlock,
+                                  &timers_state.vm_clock_lock);
+             timer_mod_anticipate(timers_state.icount_warp_timer,
+@@ -465,10 +491,10 @@ bool icount_configure(QemuOpts *opts, Error **errp)
+     icount_enable_adaptive();
+ 
+     /*
+-     * 125MIPS seems a reasonable initial guess at the guest speed.
+-     * It will be corrected fairly quickly anyway.
++     * sim-bridge: icount-mode Xtensa emulation manages ~20 MIPS, so start
++     * near the shift that keeps up with real time (5 = 31 MIPS) instead of 3.
+      */
+-    timers_state.icount_time_shift = 3;
++    timers_state.icount_time_shift = ICOUNT_AUTO_INITIAL_SHIFT;
+ 
+     /*
+      * Have both realtime and virtual time triggers for speed adjustment.
+diff --git a/hw/char/esp32_uart.c b/hw/char/esp32_uart.c
+index 103cd02..d3f393c 100644
+--- a/hw/char/esp32_uart.c
++++ b/hw/char/esp32_uart.c
+@@ -23,11 +23,21 @@
+ #include "hw/qdev-properties.h"
+ #include "hw/qdev-properties-system.h"
+ #include "hw/char/esp32_uart.h"
++#include "hw/gpio/esp_sim_bridge.h"
+ #include "trace.h"
+ 
++#define ESP32_UART_APB_HZ           80000000ULL
++#define ESP32_UART_REF_TICK_HZ      1000000ULL
++/* Start bit, 8 data bits, stop bit */
++#define ESP32_UART_SIM_FRAME_BITS   10
++#define ESP32_UART_RS485_CONF       0x44
++/* RS485_CONF.DL1_EN: ESP-IDF's 2-stop-bit workaround (STOP_BIT_NUM=1 + one delay bit) */
++#define ESP32_UART_RS485_DL1_EN     (1u << 2)
++
+ 
+ static gboolean uart_transmit(void *do_not_use, GIOCondition cond, void *opaque);
+ static void uart_receive(void *opaque, const uint8_t *buf, int size);
++static void esp32_uart_update_sim_baud(ESP32UARTState *s);
+ 
+ 
+ void esp32_uart_update_irq(ESP32UARTState *s)
+@@ -179,6 +189,7 @@ static void uart_write(void *opaque, hwaddr addr,
+             timer_del(&s->rx_timeout_timer);
+             qemu_chr_fe_accept_input(&s->chr);
+         }
++        esp32_uart_update_sim_baud(s);
+         break;
+ 
+     case A_UART_CLKDIV: {
+@@ -191,6 +202,7 @@ static void uart_write(void *opaque, hwaddr addr,
+             baud_rate = (unsigned) ((40000000ULL << 4) / clkdiv);
+         }
+         s->baud_rate = baud_rate;
++        esp32_uart_update_sim_baud(s);
+         break;
+     }
+ 
+@@ -231,6 +243,9 @@ static void uart_write(void *opaque, hwaddr addr,
+             error_report("esp_uart: write to addr=0x%x out of bounds\n", (uint32_t) addr);
+         } else {
+             s->reg[addr / 4] = value;
++            if (addr == ESP32_UART_RS485_CONF) {
++                esp32_uart_update_sim_baud(s);
++            }
+         }
+         break;
+ 
+@@ -239,12 +254,131 @@ static void uart_write(void *opaque, hwaddr addr,
+ }
+ 
+ 
++/* Line baud rate from CLKDIV (the model's baud_rate assumes a 40 MHz clock) */
++static uint32_t esp32_uart_sim_baud(ESP32UARTState *s)
++{
++    uint64_t clk = FIELD_EX32(s->reg[R_UART_CONF0], UART_CONF0, TICK_REF_ALWAYS_ON) ?
++                   ESP32_UART_APB_HZ : ESP32_UART_REF_TICK_HZ;
++    uint64_t div16 = (FIELD_EX32(s->reg[R_UART_CLKDIV], UART_CLKDIV, CLKDIV) << 4) +
++                     FIELD_EX32(s->reg[R_UART_CLKDIV], UART_CLKDIV, CLKDIV_FRAG);
++
++    return div16 ? MAX((clk << 4) / div16, 1) : 115200;
++}
++
++/* Frame format as ESP_SIM_UART_* flags (data bits are always 8 on the bridge) */
++static uint32_t esp32_uart_sim_format(ESP32UARTState *s)
++{
++    uint32_t conf0 = s->reg[R_UART_CONF0];
++    uint32_t f = 0;
++
++    if (FIELD_EX32(conf0, UART_CONF0, PARITY_EN)) {
++        f |= ESP_SIM_UART_PARITY;
++        if (FIELD_EX32(conf0, UART_CONF0, PARITY)) {
++            f |= ESP_SIM_UART_PARITY_ODD;
++        }
++    }
++    if (FIELD_EX32(conf0, UART_CONF0, STOP_BIT_NUM) >= 2 ||
++        (s->reg[ESP32_UART_RS485_CONF / 4] & ESP32_UART_RS485_DL1_EN)) {
++        f |= ESP_SIM_UART_STOP2;
++    }
++    if (FIELD_EX32(conf0, UART_CONF0, RXD_INV)) {
++        f |= ESP_SIM_UART_RX_INV;
++    }
++    if (FIELD_EX32(conf0, UART_CONF0, TXD_INV)) {
++        f |= ESP_SIM_UART_TX_INV;
++    }
++    return f;
++}
++
++static uint32_t esp32_uart_sim_frame_bits(uint32_t format)
++{
++    return ESP32_UART_SIM_FRAME_BITS + !!(format & ESP_SIM_UART_PARITY) +
++           !!(format & ESP_SIM_UART_STOP2);
++}
++
++static void esp32_uart_update_sim_baud(ESP32UARTState *s)
++{
++    EspSimBridge *b = s->sim_bridged ? esp_sim_bridge_get() : NULL;
++    uint32_t baud, format;
++
++    if (!b) {
++        return;
++    }
++    baud = esp32_uart_sim_baud(s);
++    format = esp32_uart_sim_format(s);
++    if (baud != s->sim_baud || format != s->sim_format) {
++        s->sim_baud = baud;
++        s->sim_format = format;
++        esp_sim_bridge_send(b, ESP_SIM_MSG_UART, s->sim_index, format, 0, baud);
++    }
++}
++
++/* Puts the head of the TX FIFO on the simulated wire; it leaves the FIFO once its stop bit is out. */
++static void esp32_uart_sim_start_byte(ESP32UARTState *s, EspSimBridge *b)
++{
++    uint32_t baud = esp32_uart_sim_baud(s);
++    uint32_t format = esp32_uart_sim_format(s);
++
++    s->sim_baud = baud;
++    s->sim_format = format;
++    esp_sim_bridge_send(b, ESP_SIM_MSG_UART, s->sim_index, ESP_SIM_UART_TX | format,
++                        fifo8_peek(&s->tx_fifo), baud);
++    timer_mod_ns(&s->sim_tx_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) +
++                 esp32_uart_sim_frame_bits(format) * NANOSECONDS_PER_SECOND / baud);
++}
++
++static void esp32_uart_sim_tx_done(void *opaque)
++{
++    ESP32UARTState *s = ESP32_UART(opaque);
++    EspSimBridge *b = esp_sim_bridge_get();
++
++    if (!fifo8_is_empty(&s->tx_fifo)) {
++        fifo8_pop(&s->tx_fifo);
++    }
++    if (!b) {
++        fifo8_reset(&s->tx_fifo);
++    } else if (!fifo8_is_empty(&s->tx_fifo)) {
++        esp32_uart_sim_start_byte(s, b);
++    }
++    esp32_uart_update_irq(s);
++}
++
++static void esp32_uart_sim_transmit(ESP32UARTState *s)
++{
++    EspSimBridge *b = esp_sim_bridge_get();
++
++    if (!b) {
++        fifo8_reset(&s->tx_fifo);
++    } else if (!timer_pending(&s->sim_tx_timer) && !fifo8_is_empty(&s->tx_fifo)) {
++        esp32_uart_sim_start_byte(s, b);
++    }
++    esp32_uart_update_irq(s);
++}
++
++/* A byte the simulator decoded on the RX pad; a full FIFO loses it like the hardware does. */
++static void esp32_uart_sim_receive(void *opaque, uint8_t byte)
++{
++    ESP32UARTState *s = ESP32_UART(opaque);
++
++    if (s->rx_cnt >= UART_FIFO_LENGTH && !s->rx_overflow) {
++        s->rxfifo_ovf = true;
++        esp32_uart_update_irq(s);
++        return;
++    }
++    uart_receive(s, &byte, 1);
++}
++
+ static gboolean uart_transmit(void *do_not_use, GIOCondition cond, void *opaque)
+ {
+     ESP32UARTState *s = ESP32_UART(opaque);
+ 
+     s->tx_watch_handle = 0;
+ 
++    if (s->sim_bridged) {
++        esp32_uart_sim_transmit(s);
++        return FALSE;
++    }
++
+     /* drain the fifo instantly, if the char device backend is not connected */
+     if (!qemu_chr_fe_backend_open(&s->chr)) {
+         fifo8_reset(&s->tx_fifo);
+@@ -372,6 +506,9 @@ static void esp32_uart_reset_hold(Object *obj, ResetType type)
+         s->tx_watch_handle = 0;
+     }
+     timer_del(&s->throttle_timer);
++    timer_del(&s->sim_tx_timer);
++    s->sim_baud = 0;
++    s->sim_format = 0;
+     s->throttle_rx = false;
+     s->rx_tout_ena = false;
+     s->tx_empty_threshold = 0;
+@@ -387,6 +524,14 @@ static void esp32_uart_realize(DeviceState *dev, Error **errp)
+ 
+     qemu_chr_fe_set_handlers(&s->chr, uart_can_receive, uart_receive,
+                              uart_event, NULL, s, NULL, true);
++    if (s->sim_index && !qemu_chr_fe_backend_connected(&s->chr)) {
++        EspSimBridge *b = esp_sim_bridge_get();
++
++        if (b) {
++            s->sim_bridged = true;
++            esp_sim_bridge_on_uart_rx(b, s->sim_index, esp32_uart_sim_receive, s);
++        }
++    }
+ }
+ 
+ 
+@@ -409,6 +554,7 @@ static void esp32_uart_init(Object *obj)
+     fifo8_create(&s->tx_fifo, UART_FIFO_LENGTH);
+     timer_init_ns(&s->throttle_timer, QEMU_CLOCK_VIRTUAL, uart_throttle_timer_cb, s);
+     timer_init_ns(&s->rx_timeout_timer, QEMU_CLOCK_VIRTUAL, uart_rx_timeout_timer_cb, s);
++    timer_init_ns(&s->sim_tx_timer, QEMU_CLOCK_VIRTUAL, esp32_uart_sim_tx_done, s);
+ }
+ 
+ 
+diff --git a/hw/gpio/esp32_gpio.c b/hw/gpio/esp32_gpio.c
+index 5e25782..3260cd6 100644
+--- a/hw/gpio/esp32_gpio.c
++++ b/hw/gpio/esp32_gpio.c
+@@ -17,48 +17,369 @@
+ #include "hw/registerfields.h"
+ #include "hw/irq.h"
+ #include "hw/qdev-properties.h"
++#include "hw/qdev-properties-system.h"
+ #include "hw/gpio/esp32_gpio.h"
+ 
++enum {
++    INT_NONE, INT_RISING, INT_FALLING, INT_ANY_EDGE, INT_LOW, INT_HIGH,
++};
++
++/* ESP32 IO_MUX register of each GPIO (0: no pad) */
++static const uint16_t esp32_iomux_offsets[ESP_GPIO_MAX_PINS] = {
++    0x44, 0x88, 0x40, 0x84, 0x48, 0x6c, 0x60, 0x64, 0x68, 0x54,
++    0x58, 0x5c, 0x34, 0x38, 0x30, 0x3c, 0x4c, 0x50, 0x70, 0x74,
++    0x78, 0x7c, 0x80, 0x8c, 0x90, 0x24, 0x28, 0x2c, 0, 0,
++    0, 0, 0x1c, 0x20, 0x14, 0x18, 0x04, 0x08, 0x0c, 0x10,
++};
++
++/* ESP32 RTC-capable pads keep their pulls in RTC_IO (offset from DR_REG_RTCIO_BASE, GPIO, RUE/RDE bits) */
++static const struct {
++    uint16_t off;
++    uint8_t pin, rue, rde;
++} esp32_rtcio_pulls[] = {
++    { 0x84, 25, 27, 28 }, { 0x88, 26, 27, 28 },
++    { 0x8c, 33, 27, 28 }, { 0x8c, 32, 22, 23 },
++    { 0x94, 4, 27, 28 },  { 0x98, 0, 27, 28 },  { 0x9c, 2, 27, 28 },
++    { 0xa0, 15, 27, 28 }, { 0xa4, 13, 27, 28 }, { 0xa8, 12, 27, 28 },
++    { 0xac, 14, 27, 28 }, { 0xb0, 27, 27, 28 },
++};
++
++/* ESP32 UART1/2 pads the IO_MUX connects directly (FUNC_GPIO17_U2TXD, FUNC_SD_DATA3_U1TXD, ...) */
++static const Esp32IomuxSignal esp32_iomux_signals[] = {
++    { 17, 4, 198, true }, { 16, 4, 198, false },
++    { 10, 4, 17, true },  { 9, 4, 17, false },
++};
++
++static unsigned iomux_func(Esp32GpioState *s, unsigned pin)
++{
++    return (s->iomux_regs[pin] >> ESP_IOMUX_MCU_SEL_SHIFT) & 7;
++}
++
++static bool iomux_is_gpio(Esp32GpioState *s, unsigned pin)
++{
++    return s->iomux_gpio_func < 0 || iomux_func(s, pin) == s->iomux_gpio_func;
++}
++
++/* Peripheral signal the IO_MUX function of the pad connects to directly, or -1 */
++static int iomux_signal(Esp32GpioState *s, unsigned pin, bool output)
++{
++    for (unsigned i = 0; i < s->iomux_signal_count; i++) {
++        const Esp32IomuxSignal *m = &s->iomux_signals[i];
++
++        if (m->pin == pin && m->output == output && m->func == iomux_func(s, pin)) {
++            return m->signal;
++        }
++    }
++    return -1;
++}
++
++static bool pin_is_gpio(Esp32GpioState *s, unsigned pin)
++{
++    if (!iomux_is_gpio(s, pin)) {
++        return false;
++    }
++    return s->out_sel[pin] == UINT32_MAX ||
++           (s->out_sel[pin] & s->out_sel_mask) == s->out_sel_gpio;
++}
++
++/* Peripheral output signal the GPIO matrix (or the IO_MUX) routes to the pad, or -1 */
++static int pin_signal(Esp32GpioState *s, unsigned pin)
++{
++    uint32_t sel = s->out_sel[pin];
++    /* FUNCn_OUT_SEL_CFG: INV_SEL and OEN_SEL follow the signal field */
++    uint32_t oen_sel = (s->out_sel_mask + 1) << 1;
++
++    if (!iomux_is_gpio(s, pin)) {
++        return iomux_signal(s, pin, true);
++    }
++    if (sel == UINT32_MAX || (sel & s->out_sel_mask) == s->out_sel_gpio) {
++        return -1;
++    }
++    if ((sel & oen_sel) && !(s->gpio_enable & (1ull << pin))) {
++        return -1;
++    }
++    return sel & s->out_sel_mask;
++}
++
++static uint8_t pin_flags(Esp32GpioState *s, unsigned pin, uint32_t *signal)
++{
++    uint64_t bit = 1ull << pin;
++    uint8_t f = 0;
++    int sig = pin_signal(s, pin);
++
++    *signal = 0;
++    if ((s->gpio_enable & bit) && pin_is_gpio(s, pin)) {
++        f |= ESP_SIM_PIN_OUTPUT;
++        if (s->gpio_out & bit) {
++            f |= ESP_SIM_PIN_LEVEL;
++        }
++    } else if (sig >= 0) {
++        f |= ESP_SIM_PIN_PERIPH;
++        *signal = sig;
++        if (iomux_is_gpio(s, pin) && (s->out_sel[pin] & (s->out_sel_mask + 1))) {
++            f |= ESP_SIM_PIN_INVERT;
++        }
++    }
++    if ((s->gpio_pullup | s->rtc_pullup) & bit) {
++        f |= ESP_SIM_PIN_PULLUP;
++    }
++    if ((s->gpio_pulldown | s->rtc_pulldown) & bit) {
++        f |= ESP_SIM_PIN_PULLDOWN;
++    }
++    if (s->pin_regs[pin] & (1u << ESP_GPIO_PIN_PAD_DRIVER_BIT)) {
++        f |= ESP_SIM_PIN_OPEN_DRAIN;
++    }
++    return f;
++}
++
++static bool pin_level(Esp32GpioState *s, unsigned pin, uint8_t f)
++{
++    uint64_t bit = 1ull << pin;
++    bool released_high = (f & ESP_SIM_PIN_OPEN_DRAIN) && (f & ESP_SIM_PIN_LEVEL);
++
++    if ((f & ESP_SIM_PIN_OUTPUT) && !released_high) {
++        return f & ESP_SIM_PIN_LEVEL;
++    }
++    if (s->ext_valid & bit) {
++        return s->ext_level & bit;
++    }
++    /* Nothing heard from the circuit yet: the pad follows its own pull. */
++    return f & ESP_SIM_PIN_PULLUP;
++}
++
++static uint64_t int_enabled(Esp32GpioState *s, uint32_t ena_bit)
++{
++    uint64_t mask = 0;
++
++    for (unsigned pin = 0; pin < s->num_gpios; pin++) {
++        if ((s->pin_regs[pin] >> ESP_GPIO_PIN_INT_ENA_SHIFT) & ena_bit) {
++            mask |= 1ull << pin;
++        }
++    }
++    return mask;
++}
++
++/* Recomputes pad levels, reports changed pads to the bridge and raises GPIO interrupts. */
++static void esp32_gpio_update(Esp32GpioState *s)
++{
++    uint64_t levels = 0;
++
++    for (unsigned pin = 0; pin < s->num_gpios; pin++) {
++        uint32_t sig;
++        uint8_t f = pin_flags(s, pin, &sig);
++
++        if (f != s->reported[pin] || sig != s->reported_sig[pin]) {
++            if ((f ^ s->reported[pin]) & ~ESP_SIM_PIN_LEVEL) {
++                /* New drive/pull configuration: wait for the circuit's answer */
++                s->ext_valid &= ~(1ull << pin);
++            }
++            s->reported[pin] = f;
++            s->reported_sig[pin] = sig;
++            esp_sim_bridge_pin(&s->bridge, pin, f, sig);
++        }
++        if (pin_level(s, pin, f)) {
++            levels |= 1ull << pin;
++        }
++    }
++
++    uint64_t rise = levels & ~s->levels;
++    uint64_t fall = ~levels & s->levels;
++    s->levels = levels;
++    for (unsigned pin = 0; pin < s->num_gpios; pin++) {
++        uint64_t bit = 1ull << pin;
++        bool hit;
++
++        switch ((s->pin_regs[pin] >> ESP_GPIO_PIN_INT_TYPE_SHIFT) & 7) {
++        case INT_RISING:
++            hit = rise & bit;
++            break;
++        case INT_FALLING:
++            hit = fall & bit;
++            break;
++        case INT_ANY_EDGE:
++            hit = (rise | fall) & bit;
++            break;
++        case INT_LOW:
++            hit = !(levels & bit);
++            break;
++        case INT_HIGH:
++            hit = levels & bit;
++            break;
++        default:
++            hit = false;
++        }
++        if (hit) {
++            s->status |= bit;
++        }
++    }
++    uint64_t ena = int_enabled(s, s->pcpu_int_ena) | int_enabled(s, s->acpu_int_ena);
++    qemu_set_irq(s->irq, (s->status & ena) != 0);
++}
++
++static void esp32_gpio_input(void *opaque, unsigned pin, bool level, bool reply)
++{
++    Esp32GpioState *s = ESP32_GPIO(opaque);
++    uint64_t bit = 1ull << pin;
++
++    if (pin >= s->num_gpios) {
++        return;
++    }
++    s->ext_level = level ? (s->ext_level | bit) : (s->ext_level & ~bit);
++    if (reply) {
++        s->ext_valid |= bit;
++    }
++    esp32_gpio_update(s);
++}
++
++/* REG / REG_W1TS / REG_W1TC triple covering bits [shift, shift + 32) of `mask` */
++static bool write_triple(uint64_t *mask, hwaddr addr, uint32_t value, int shift,
++                         uint32_t reg, uint32_t w1ts, uint32_t w1tc)
++{
++    uint64_t field = 0xffffffffull << shift;
++    uint64_t v = (uint64_t)value << shift;
++
++    if (reg && addr == reg) {
++        *mask = (*mask & ~field) | v;
++    } else if (w1ts && addr == w1ts) {
++        *mask |= v;
++    } else if (w1tc && addr == w1tc) {
++        *mask &= ~v;
++    } else {
++        return false;
++    }
++    return true;
++}
++
++/* GPIO_FUNCn_IN_SEL_CFG_REG fields (ESP32) */
++#define ESP_GPIO_IN_SEL_MASK    0x3f
++#define ESP_GPIO_IN_INV_BIT     6
++#define ESP_GPIO_SIG_IN_SEL_BIT 7
++
++static bool in_signal(Esp32GpioState *s, hwaddr addr, unsigned *signal)
++{
++    if (!s->func_in_off || addr < s->func_in_off || addr >= s->func_in_off + 4 * ESP_GPIO_IN_SIGNALS) {
++        return false;
++    }
++    *signal = (addr - s->func_in_off) / 4;
++    return true;
++}
+ 
++/* Pad feeding an input signal: through the GPIO matrix, else through an IO_MUX function */
++static unsigned in_route(Esp32GpioState *s, unsigned signal)
++{
++    uint32_t value = s->in_sel[signal];
++    unsigned pad = value & ESP_GPIO_IN_SEL_MASK;
++
++    if ((value >> ESP_GPIO_SIG_IN_SEL_BIT) & 1) {
++        return pad < s->num_gpios ? pad : ESP_SIM_IN_ROUTE_NONE;
++    }
++    for (unsigned i = 0; i < s->iomux_signal_count; i++) {
++        const Esp32IomuxSignal *m = &s->iomux_signals[i];
++
++        if (!m->output && m->signal == signal && iomux_func(s, m->pin) == m->func) {
++            return m->pin;
++        }
++    }
++    return ESP_SIM_IN_ROUTE_NONE;
++}
++
++/* Tells the simulator which pad feeds a peripheral input signal (e.g. SPI MISO, UART RX). */
++static void report_in_route(Esp32GpioState *s, unsigned signal)
++{
++    uint32_t value = s->in_sel[signal];
++    bool inverted = ((value >> ESP_GPIO_SIG_IN_SEL_BIT) & 1) && ((value >> ESP_GPIO_IN_INV_BIT) & 1);
++
++    if (s->bridge.tx) {
++        esp_sim_bridge_send(&s->bridge, ESP_SIM_MSG_IN_ROUTE, in_route(s, signal),
++                            inverted ? ESP_SIM_PIN_INVERT : 0, 0, signal);
++    }
++}
++
++static void esp32_gpio_in_sel(Esp32GpioState *s, unsigned signal, uint32_t value)
++{
++    if (value == s->in_sel[signal]) {
++        return;
++    }
++    s->in_sel[signal] = value;
++    report_in_route(s, signal);
++}
++
++static bool in_array(Esp32GpioState *s, hwaddr addr, uint32_t base, unsigned *index)
++{
++    if (!base || addr < base || addr >= base + 4 * s->num_gpios) {
++        return false;
++    }
++    *index = (addr - base) / 4;
++    return true;
++}
+ 
+ static uint64_t esp32_gpio_read(void *opaque, hwaddr addr, unsigned int size)
+ {
+     Esp32GpioState *s = ESP32_GPIO(opaque);
+-    uint64_t r = 0;
++    uint64_t in = s->levels;
++    unsigned i;
+ 
+     if (addr == s->strap_offset) {
+-        r = s->strap_mode;
++        return s->strap_mode;
+     } else if (s->out_off && addr == s->out_off) {
+-        r = s->gpio_out;
++        return (uint32_t)s->gpio_out;
++    } else if (s->out1_off && addr == s->out1_off) {
++        return s->gpio_out >> 32;
+     } else if (s->enable_off && addr == s->enable_off) {
+-        r = s->gpio_enable;
++        return (uint32_t)s->gpio_enable;
++    } else if (s->enable1_off && addr == s->enable1_off) {
++        return s->gpio_enable >> 32;
+     } else if (s->in_off && addr == s->in_off) {
+-        /* Output-enabled pins loop back; undriven pins reflect pull-up state */
+-        r = (s->gpio_out & s->gpio_enable) |
+-            (s->gpio_pullup & ~s->gpio_enable);
++        return (uint32_t)in;
++    } else if (s->in1_off && addr == s->in1_off) {
++        return in >> 32;
++    } else if (s->status_off && addr == s->status_off) {
++        return (uint32_t)s->status;
++    } else if (s->status1_off && addr == s->status1_off) {
++        return s->status >> 32;
++    } else if (s->pcpu_int_off && addr == s->pcpu_int_off) {
++        return (uint32_t)(s->status & int_enabled(s, s->pcpu_int_ena));
++    } else if (s->pcpu_int1_off && addr == s->pcpu_int1_off) {
++        return (s->status & int_enabled(s, s->pcpu_int_ena)) >> 32;
++    } else if (s->acpu_int_off && addr == s->acpu_int_off) {
++        return (uint32_t)(s->status & int_enabled(s, s->acpu_int_ena));
++    } else if (s->acpu_int1_off && addr == s->acpu_int1_off) {
++        return (s->status & int_enabled(s, s->acpu_int_ena)) >> 32;
++    } else if (in_array(s, addr, s->pin_off, &i)) {
++        return s->pin_regs[i];
++    } else if (in_array(s, addr, s->func_out_off, &i)) {
++        return s->out_sel[i] == UINT32_MAX ? s->out_sel_gpio : s->out_sel[i];
++    } else if (in_signal(s, addr, &i)) {
++        return s->in_sel[i];
+     }
+-
+-    return r;
++    return 0;
+ }
+ 
+ static void esp32_gpio_write(void *opaque, hwaddr addr,
+                        uint64_t value, unsigned int size)
+ {
+     Esp32GpioState *s = ESP32_GPIO(opaque);
++    uint32_t v = value;
++    unsigned i;
+ 
+-    if (s->out_off && addr == s->out_off) {
+-        s->gpio_out = (uint32_t)value;
+-    } else if (s->out_w1ts_off && addr == s->out_w1ts_off) {
+-        s->gpio_out |= (uint32_t)value;
+-    } else if (s->out_w1tc_off && addr == s->out_w1tc_off) {
+-        s->gpio_out &= ~(uint32_t)value;
+-    } else if (s->enable_off && addr == s->enable_off) {
+-        s->gpio_enable = (uint32_t)value;
+-    } else if (s->enable_w1ts_off && addr == s->enable_w1ts_off) {
+-        s->gpio_enable |= (uint32_t)value;
+-    } else if (s->enable_w1tc_off && addr == s->enable_w1tc_off) {
+-        s->gpio_enable &= ~(uint32_t)value;
++    if (write_triple(&s->gpio_out, addr, v, 0, s->out_off, s->out_w1ts_off, s->out_w1tc_off) ||
++        write_triple(&s->gpio_out, addr, v, 32, s->out1_off, s->out1_w1ts_off, s->out1_w1tc_off) ||
++        write_triple(&s->gpio_enable, addr, v, 0, s->enable_off, s->enable_w1ts_off, s->enable_w1tc_off) ||
++        write_triple(&s->gpio_enable, addr, v, 32, s->enable1_off, s->enable1_w1ts_off, s->enable1_w1tc_off) ||
++        write_triple(&s->status, addr, v, 0, s->status_off, s->status_w1ts_off, s->status_w1tc_off) ||
++        write_triple(&s->status, addr, v, 32, s->status1_off, s->status1_w1ts_off, s->status1_w1tc_off)) {
++        /* handled */
++    } else if (in_array(s, addr, s->pin_off, &i)) {
++        s->pin_regs[i] = v;
++    } else if (in_array(s, addr, s->func_out_off, &i)) {
++        s->out_sel[i] = v;
++    } else if (in_signal(s, addr, &i)) {
++        esp32_gpio_in_sel(s, i, v);
++        return;
++    } else {
++        return;
+     }
++    esp32_gpio_update(s);
+ }
+ 
+ static const MemoryRegionOps gpio_ops = {
+@@ -67,29 +388,55 @@ static const MemoryRegionOps gpio_ops = {
+     .endianness = DEVICE_LITTLE_ENDIAN,
+ };
+ 
++static int iomux_pin(Esp32GpioState *s, hwaddr addr)
++{
++    if (s->iomux_offsets) {
++        for (unsigned pin = 0; pin < s->num_gpios; pin++) {
++            if (s->iomux_offsets[pin] && s->iomux_offsets[pin] == addr) {
++                return pin;
++            }
++        }
++        return -1;
++    }
++    if (addr < s->iomux_first_off) {
++        return -1;
++    }
++    unsigned pin = (addr - s->iomux_first_off) / 4;
++    return pin < s->num_gpios ? pin : -1;
++}
++
+ static uint64_t esp32_iomux_read(void *opaque, hwaddr addr, unsigned int size)
+ {
+     Esp32GpioState *s = ESP32_GPIO(opaque);
+-    int pin = addr / 4;
+-    if (pin < s->num_gpios) {
+-        return s->iomux_regs[pin];
+-    }
+-    return 0;
++    int pin = iomux_pin(s, addr);
++
++    return pin >= 0 ? s->iomux_regs[pin] : 0;
+ }
+ 
+ static void esp32_iomux_write(void *opaque, hwaddr addr,
+                               uint64_t value, unsigned int size)
+ {
+     Esp32GpioState *s = ESP32_GPIO(opaque);
+-    int pin = addr / 4;
+-    if (pin < s->num_gpios) {
+-        s->iomux_regs[pin] = (uint32_t)value;
+-        if (value & (1 << ESP_IOMUX_FUN_PU_BIT)) {
+-            s->gpio_pullup |= (1u << pin);
+-        } else {
+-            s->gpio_pullup &= ~(1u << pin);
++    int pin = iomux_pin(s, addr);
++    uint64_t bit;
++    unsigned old_func;
++
++    if (pin < 0) {
++        return;
++    }
++    bit = 1ull << pin;
++    old_func = iomux_func(s, pin);
++    s->iomux_regs[pin] = (uint32_t)value;
++    for (unsigned i = 0; i < s->iomux_signal_count; i++) {
++        const Esp32IomuxSignal *m = &s->iomux_signals[i];
++
++        if (m->pin == pin && !m->output && old_func != iomux_func(s, pin)) {
++            report_in_route(s, m->signal);
+         }
+     }
++    s->gpio_pullup = (value & (1 << ESP_IOMUX_FUN_PU_BIT)) ? (s->gpio_pullup | bit) : (s->gpio_pullup & ~bit);
++    s->gpio_pulldown = (value & (1 << ESP_IOMUX_FUN_PD_BIT)) ? (s->gpio_pulldown | bit) : (s->gpio_pulldown & ~bit);
++    esp32_gpio_update(s);
+ }
+ 
+ static const MemoryRegionOps iomux_ops = {
+@@ -98,12 +445,98 @@ static const MemoryRegionOps iomux_ops = {
+     .endianness = DEVICE_LITTLE_ENDIAN,
+ };
+ 
++static uint64_t esp32_rtcio_read(void *opaque, hwaddr addr, unsigned int size)
++{
++    return ESP32_GPIO(opaque)->rtcio_regs[addr / 4];
++}
++
++static void esp32_rtcio_write(void *opaque, hwaddr addr,
++                              uint64_t value, unsigned int size)
++{
++    Esp32GpioState *s = ESP32_GPIO(opaque);
++
++    s->rtcio_regs[addr / 4] = (uint32_t)value;
++    for (unsigned i = 0; i < ARRAY_SIZE(esp32_rtcio_pulls); i++) {
++        uint64_t bit = 1ull << esp32_rtcio_pulls[i].pin;
++
++        if (esp32_rtcio_pulls[i].off != addr + ESP32_RTCIO_PULL_OFFSET) {
++            continue;
++        }
++        s->rtc_pullup = ((value >> esp32_rtcio_pulls[i].rue) & 1) ? (s->rtc_pullup | bit) : (s->rtc_pullup & ~bit);
++        s->rtc_pulldown = ((value >> esp32_rtcio_pulls[i].rde) & 1) ? (s->rtc_pulldown | bit) : (s->rtc_pulldown & ~bit);
++    }
++    esp32_gpio_update(s);
++}
++
++static const MemoryRegionOps rtcio_ops = {
++    .read  = esp32_rtcio_read,
++    .write = esp32_rtcio_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid.min_access_size = 4,
++    .valid.max_access_size = 4,
++};
++
+ static void esp32_gpio_reset_hold(Object *obj, ResetType type)
+ {
++    Esp32GpioState *s = ESP32_GPIO(obj);
++
++    s->gpio_out = s->gpio_enable = 0;
++    s->gpio_pullup = s->gpio_pulldown = s->rtc_pullup = s->rtc_pulldown = 0;
++    s->status = 0;
++    memset(s->pin_regs, 0, sizeof(s->pin_regs));
++    memset(s->iomux_regs, 0, sizeof(s->iomux_regs));
++    memset(s->rtcio_regs, 0, sizeof(s->rtcio_regs));
++    memset(s->out_sel, 0xff, sizeof(s->out_sel));
++    memset(s->in_sel, 0, sizeof(s->in_sel));
++    esp32_gpio_update(s);
+ }
+ 
+ static void esp32_gpio_realize(DeviceState *dev, Error **errp)
+ {
++    Esp32GpioState *s = ESP32_GPIO(dev);
++
++    esp_sim_bridge_realize(&s->bridge, s->num_gpios, esp32_gpio_input, s);
++}
++
++/* Register layout of the ESP32 itself (subclasses set their own). */
++static void esp32_gpio_set_esp32_layout(Esp32GpioState *s)
++{
++    s->num_gpios = 40;
++    s->out_off = 0x04;
++    s->out_w1ts_off = 0x08;
++    s->out_w1tc_off = 0x0c;
++    s->out1_off = 0x10;
++    s->out1_w1ts_off = 0x14;
++    s->out1_w1tc_off = 0x18;
++    s->enable_off = 0x20;
++    s->enable_w1ts_off = 0x24;
++    s->enable_w1tc_off = 0x28;
++    s->enable1_off = 0x2c;
++    s->enable1_w1ts_off = 0x30;
++    s->enable1_w1tc_off = 0x34;
++    s->in_off = 0x3c;
++    s->in1_off = 0x40;
++    s->status_off = 0x44;
++    s->status_w1ts_off = 0x48;
++    s->status_w1tc_off = 0x4c;
++    s->status1_off = 0x50;
++    s->status1_w1ts_off = 0x54;
++    s->status1_w1tc_off = 0x58;
++    s->acpu_int_off = 0x60;
++    s->pcpu_int_off = 0x68;
++    s->acpu_int1_off = 0x74;
++    s->pcpu_int1_off = 0x7c;
++    s->pin_off = 0x88;
++    s->func_out_off = 0x530;
++    s->func_in_off = 0x130;
++    s->out_sel_mask = 0x1ff;
++    s->out_sel_gpio = 0x100;
++    s->acpu_int_ena = 1u << 0;
++    s->pcpu_int_ena = 1u << 2;
++    s->iomux_gpio_func = 2;
++    s->iomux_offsets = esp32_iomux_offsets;
++    s->iomux_signals = esp32_iomux_signals;
++    s->iomux_signal_count = ARRAY_SIZE(esp32_iomux_signals);
+ }
+ 
+ static void esp32_gpio_init(Object *obj)
+@@ -114,6 +547,11 @@ static void esp32_gpio_init(Object *obj)
+     /* Set the default value for the strap_mode property */
+     object_property_set_int(obj, "strap_mode", ESP32_STRAP_MODE_FLASH_BOOT, &error_fatal);
+     s->strap_offset = A_GPIO_STRAP;
++    s->iomux_gpio_func = -1;
++    memset(s->out_sel, 0xff, sizeof(s->out_sel));
++    if (!strcmp(object_get_typename(obj), TYPE_ESP32_GPIO)) {
++        esp32_gpio_set_esp32_layout(s);
++    }
+ 
+     memory_region_init_io(&s->iomem, obj, &gpio_ops, s,
+                           TYPE_ESP32_GPIO, 0x1000);
+@@ -123,6 +561,10 @@ static void esp32_gpio_init(Object *obj)
+                           TYPE_ESP32_GPIO ".iomux", 0x200);
+     sysbus_init_mmio(sbd, &s->iomux);
+ 
++    memory_region_init_io(&s->rtcio, obj, &rtcio_ops, s,
++                          TYPE_ESP32_GPIO ".rtcio", ESP32_RTCIO_PULL_SIZE);
++    sysbus_init_mmio(sbd, &s->rtcio);
++
+     sysbus_init_irq(sbd, &s->irq);
+ }
+ 
+@@ -130,6 +572,8 @@ static Property esp32_gpio_properties[] = {
+     /* The strap_mode needs to be explicitly set in the instance init, thus, set
+      * the default value to 0. */
+     DEFINE_PROP_UINT32("strap_mode", Esp32GpioState, strap_mode, 0),
++    DEFINE_PROP_CHR("sim-bridge", Esp32GpioState, bridge.chr),
++    DEFINE_PROP_UINT64("sim-quantum-ns", Esp32GpioState, bridge.quantum_ns, 1000000),
+     DEFINE_PROP_END_OF_LIST(),
+ };
+ 
+diff --git a/hw/gpio/esp32c3_gpio.c b/hw/gpio/esp32c3_gpio.c
+index 1e84238..ecb481b 100644
+--- a/hw/gpio/esp32c3_gpio.c
++++ b/hw/gpio/esp32c3_gpio.c
+@@ -22,8 +22,32 @@
+ 
+ static void esp32c3_gpio_init(Object *obj)
+ {
++    Esp32GpioState *s = ESP32_GPIO(obj);
++
+     /* Set the default value for the property */
+     object_property_set_int(obj, "strap_mode", ESP32C3_STRAP_MODE_FLASH_BOOT, &error_fatal);
++    if (strcmp(object_get_typename(obj), TYPE_ESP32C3_GPIO)) {
++        return; /* derived chips set their own layout */
++    }
++    s->num_gpios = 22;
++    s->out_off = 0x04;
++    s->out_w1ts_off = 0x08;
++    s->out_w1tc_off = 0x0c;
++    s->enable_off = 0x20;
++    s->enable_w1ts_off = 0x24;
++    s->enable_w1tc_off = 0x28;
++    s->in_off = 0x3c;
++    s->status_off = 0x44;
++    s->status_w1ts_off = 0x48;
++    s->status_w1tc_off = 0x4c;
++    s->pcpu_int_off = 0x5c;
++    s->pin_off = 0x74;
++    s->func_out_off = 0x554;
++    s->out_sel_mask = 0xff;
++    s->out_sel_gpio = 0x80;
++    s->pcpu_int_ena = 1u << 0;
++    s->iomux_gpio_func = 1;
++    s->iomux_first_off = 0x04;
+ }
+ 
+ /* If we need to override any function from the parent (reset, realize, ...), it shall be done
+diff --git a/hw/gpio/esp_sim_bridge.c b/hw/gpio/esp_sim_bridge.c
+new file mode 100644
+index 0000000..3e4abc4
+--- /dev/null
++++ b/hw/gpio/esp_sim_bridge.c
+@@ -0,0 +1,428 @@
++/*
++ * Arduino Simulasyon GPIO bridge (protocol: include/hw/gpio/esp_sim_bridge.h)
++ *
++ * Time synchronisation: the simulator follows QEMU's virtual clock (it never
++ * runs past the last SYNC) and hands out grants; QEMU pauses itself when it
++ * gets more than the granted window ahead, so neither side can run away.
++ *
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License version 2 or
++ * (at your option) any later version.
++ */
++
++#include "qemu/osdep.h"
++#include "qemu/main-loop.h"
++#include "qemu/error-report.h"
++#include "qemu/bswap.h"
++#include "chardev/char-socket.h"
++#include "io/channel.h"
++#include "exec/memory.h"
++#include "hw/gpio/esp_sim_bridge.h"
++
++#define TX_FLUSH_BYTES          4096
++#define DEFAULT_QUANTUM_NS      1000000
++/* Polls of an idle socket before a call starts sleeping between polls */
++#define CALL_SPIN_POLLS         1000
++/* A simulator that does not answer a call in time is treated as gone for that call */
++#define CALL_TIMEOUT_US         (10 * G_USEC_PER_SEC)
++
++static EspSimBridge *active_bridge;
++
++static int64_t bridge_now(void)
++{
++    return qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++}
++
++static void bridge_flush(EspSimBridge *b)
++{
++    if (b->tx->len) {
++        qemu_chr_fe_write_all(&b->chr, b->tx->data, b->tx->len);
++        g_byte_array_set_size(b->tx, 0);
++    }
++}
++
++static void bridge_frame(EspSimBridge *b, uint8_t type, uint8_t pin,
++                         uint8_t flags, uint8_t extra, uint32_t arg, int64_t time)
++{
++    uint8_t f[ESP_SIM_FRAME_SIZE] = { type, pin, flags, extra };
++
++    stl_le_p(f + 4, arg);
++    stq_le_p(f + 8, time);
++    g_byte_array_append(b->tx, f, sizeof(f));
++    if (b->tx->len >= TX_FLUSH_BYTES && !b->batching) {
++        bridge_flush(b);
++    }
++}
++
++/* Resumes a VM paused by bridge_tick once the grant lies ahead of it. */
++static void bridge_try_resume(EspSimBridge *b)
++{
++    if (!b->throttled || b->held || b->grant_ns <= bridge_now() ||
++        !runstate_check(RUN_STATE_PAUSED)) {
++        return;
++    }
++    b->throttled = false;
++    vm_start();
++}
++
++static void bridge_restart_bh(void *opaque)
++{
++    bridge_try_resume(opaque);
++}
++
++static void bridge_vm_state(void *opaque, bool running, RunState state)
++{
++    EspSimBridge *b = opaque;
++
++    if (running) {
++        b->throttled = false;
++    } else if (state == RUN_STATE_PAUSED && b->throttled) {
++        /* A grant may have arrived while the stop request was pending. */
++        qemu_bh_schedule(b->restart_bh);
++    }
++}
++
++static void bridge_tick(void *opaque)
++{
++    EspSimBridge *b = opaque;
++    int64_t now = bridge_now();
++
++    bridge_frame(b, ESP_SIM_MSG_SYNC, 0, 0, 0, 0, now);
++    bridge_flush(b);
++    if (now >= b->grant_ns && !b->throttled && runstate_is_running()) {
++        b->throttled = true;
++        qemu_system_vmstop_request_prepare();
++        qemu_system_vmstop_request(RUN_STATE_PAUSED);
++    }
++    timer_mod(b->timer, now + b->quantum_ns);
++}
++
++static void bridge_handle(EspSimBridge *b, const uint8_t *f)
++{
++    switch (f[0]) {
++    case ESP_SIM_MSG_INPUT:
++        b->on_input(b->opaque, f[1], f[2] & ESP_SIM_IN_LEVEL,
++                    f[2] & ESP_SIM_IN_REPLY);
++        break;
++    case ESP_SIM_MSG_GRANT:
++        b->grant_ns = MAX(b->grant_ns, (int64_t)ldq_le_p(f + 8));
++        bridge_try_resume(b);
++        break;
++    case ESP_SIM_MSG_HOLD:
++        b->held = f[2] & 1;
++        bridge_try_resume(b);
++        break;
++    case ESP_SIM_MSG_MBOX_NOTIFY:
++        b->mbox_pending |= ldl_le_p(f + 4);
++        break;
++    case ESP_SIM_MSG_I2C_DATA:
++    case ESP_SIM_MSG_I2C_DONE:
++    case ESP_SIM_MSG_ADC_DATA:
++    case ESP_SIM_MSG_SPI_DATA:
++    case ESP_SIM_MSG_SPI_DONE:
++    case ESP_SIM_MSG_MBOX_DATA:
++    case ESP_SIM_MSG_MBOX_DONE:
++        if (b->reply && b->reply(b->reply_opaque, f)) {
++            b->reply_done = true;
++        }
++        break;
++    case ESP_SIM_MSG_UART_RX:
++        if (f[1] < ESP_SIM_UART_COUNT && b->uart_rx[f[1]]) {
++            b->uart_rx[f[1]](b->uart_rx_opaque[f[1]], ldl_le_p(f + 4));
++        }
++        break;
++    }
++}
++
++static int bridge_can_read(void *opaque)
++{
++    return ESP_SIM_FRAME_SIZE * 64;
++}
++
++static void bridge_read(void *opaque, const uint8_t *buf, int size)
++{
++    EspSimBridge *b = opaque;
++
++    while (size > 0) {
++        unsigned n = MIN((unsigned)size, ESP_SIM_FRAME_SIZE - b->rx_len);
++
++        memcpy(b->rx + b->rx_len, buf, n);
++        b->rx_len += n;
++        buf += n;
++        size -= n;
++        if (b->rx_len == ESP_SIM_FRAME_SIZE) {
++            b->rx_len = 0;
++            bridge_handle(b, b->rx);
++        }
++    }
++}
++
++static void bridge_event(void *opaque, QEMUChrEvent event)
++{
++    EspSimBridge *b = opaque;
++
++    if (event == CHR_EVENT_CLOSED) {
++        /* Simulator gone: run free instead of waiting for grants forever. */
++        b->closed = true;
++        b->held = false;
++        b->grant_ns = INT64_MAX;
++        bridge_try_resume(b);
++    }
++}
++
++bool esp_sim_bridge_realize(EspSimBridge *b, unsigned gpio_count,
++                            EspSimInputHandler *on_input, void *opaque)
++{
++    if (!qemu_chr_fe_backend_connected(&b->chr)) {
++        return false;
++    }
++    b->on_input = on_input;
++    b->opaque = opaque;
++    if (!b->quantum_ns) {
++        b->quantum_ns = DEFAULT_QUANTUM_NS;
++    }
++    b->tx = g_byte_array_new();
++    b->grant_ns = 0;
++    b->timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, bridge_tick, b);
++    b->restart_bh = qemu_bh_new(bridge_restart_bh, b);
++    qemu_add_vm_change_state_handler(bridge_vm_state, b);
++    qemu_chr_fe_set_handlers(&b->chr, bridge_can_read, bridge_read,
++                             bridge_event, NULL, b, NULL, true);
++    bridge_frame(b, ESP_SIM_MSG_HELLO, gpio_count, 0, 0, ESP_SIM_BRIDGE_VERSION, 0);
++    bridge_flush(b);
++    timer_mod(b->timer, bridge_now() + b->quantum_ns);
++    active_bridge = b;
++    return true;
++}
++
++void esp_sim_bridge_pin(EspSimBridge *b, unsigned pin, uint8_t flags, uint32_t signal)
++{
++    if (b->tx) {
++        bridge_frame(b, ESP_SIM_MSG_PIN, pin, flags, 0, signal, bridge_now());
++    }
++}
++
++EspSimBridge *esp_sim_bridge_get(void)
++{
++    return active_bridge && !active_bridge->closed ? active_bridge : NULL;
++}
++
++void esp_sim_bridge_on_uart_rx(EspSimBridge *b, unsigned uart,
++                               EspSimByteHandler *handler, void *opaque)
++{
++    if (uart < ESP_SIM_UART_COUNT) {
++        b->uart_rx[uart] = handler;
++        b->uart_rx_opaque[uart] = opaque;
++    }
++}
++
++void esp_sim_bridge_send(EspSimBridge *b, uint8_t type, uint8_t pin,
++                         uint8_t flags, uint8_t extra, uint32_t arg)
++{
++    bridge_frame(b, type, pin, flags, extra, arg, bridge_now());
++}
++
++void esp_sim_bridge_begin(EspSimBridge *b)
++{
++    b->batching = true;
++    b->batch_start = b->tx->len;
++}
++
++/*
++ * Runs on the vCPU thread with the BQL held, so the main loop cannot dispatch
++ * the chardev meanwhile: the answer is read from the socket right here. Not
++ * waiting on the main loop avoids a deadlock with a pending vm_stop (it waits
++ * for this vCPU). Blocking mode is not used because on Windows it detaches the
++ * socket from the main loop's event (WSAEventSelect).
++ */
++bool esp_sim_bridge_call(EspSimBridge *b, EspSimReplyHandler *handler, void *opaque)
++{
++    Chardev *chr = qemu_chr_fe_get_driver(&b->chr);
++    QIOChannel *ioc;
++    unsigned idle = 0;
++    int64_t deadline;
++
++    b->batching = false;
++    ioc = chr && object_dynamic_cast(OBJECT(chr), TYPE_CHARDEV_SOCKET) ?
++          SOCKET_CHARDEV(chr)->ioc : NULL;
++    if (b->closed || !ioc) {
++        /* Nobody to answer: do not leave the steps for a later connection */
++        g_byte_array_set_size(b->tx, MIN(b->batch_start, b->tx->len));
++        return false;
++    }
++    b->reply = handler;
++    b->reply_opaque = opaque;
++    b->reply_done = false;
++    bridge_flush(b);
++    deadline = g_get_monotonic_time() + CALL_TIMEOUT_US;
++    while (!b->reply_done) {
++        uint8_t buf[ESP_SIM_FRAME_SIZE * 64];
++        ssize_t n = qio_channel_read(ioc, (char *)buf, sizeof(buf), NULL);
++
++        if (n > 0) {
++            bridge_read(b, buf, n);
++            idle = 0;
++        } else if (n != QIO_CHANNEL_ERR_BLOCK) {
++            /* EOF or error: the main loop sees it too and runs the close event */
++            b->closed = true;
++            break;
++        } else if (++idle < CALL_SPIN_POLLS) {
++            g_thread_yield();
++        } else if (g_get_monotonic_time() < deadline) {
++            g_usleep(1000);
++        } else {
++            /* A late answer would be taken for the next call's: give up on it */
++            error_report("esp_sim_bridge: the simulator did not answer a request, bridge calls off");
++            b->closed = true;
++            break;
++        }
++    }
++    b->reply = NULL;
++    return b->reply_done;
++}
++
++/*
++ * Mailbox: lets firmware built against the simulator's support libraries
++ * (WiFi, ESP-NOW, Bluetooth shims) exchange messages with the simulator.
++ * A write to CMD sends TX_LEN bytes of the TX buffer as one request and blocks
++ * until the answer (RX buffer, RX_LEN, STATUS) is complete. PENDING collects
++ * bits the simulator raises on its own (MBOX_NOTIFY), cleared by writing 1s.
++ */
++#define MBOX_ID         0x000
++#define MBOX_CMD        0x004
++#define MBOX_TX_LEN     0x008
++#define MBOX_STATUS     0x00c
++#define MBOX_RX_LEN     0x010
++#define MBOX_PENDING    0x014
++#define MBOX_TX_BUF     0x400
++#define MBOX_RX_BUF     0x800
++#define MBOX_BUF_SIZE   0x400
++#define MBOX_SIZE       0x1000
++#define MBOX_MAGIC      0x424d4953u     /* "SIMB" */
++
++typedef struct EspSimMbox {
++    MemoryRegion iomem;
++    uint8_t tx[MBOX_BUF_SIZE];
++    uint8_t rx[MBOX_BUF_SIZE];
++    uint32_t tx_len;
++    uint32_t rx_len;
++    uint32_t status;
++} EspSimMbox;
++
++static bool mbox_reply(void *opaque, const uint8_t *f)
++{
++    EspSimMbox *m = opaque;
++
++    if (f[0] == ESP_SIM_MSG_MBOX_DONE) {
++        m->status = ldl_le_p(f + 4);
++        return true;
++    }
++    if (f[0] == ESP_SIM_MSG_MBOX_DATA) {
++        uint32_t bytes = ldl_le_p(f + 4);
++
++        for (unsigned i = 0; i < MIN(f[3], 4u) && m->rx_len < MBOX_BUF_SIZE; i++) {
++            m->rx[m->rx_len++] = bytes >> (8 * i);
++        }
++    }
++    return false;
++}
++
++static void mbox_call(EspSimMbox *m, uint8_t op)
++{
++    EspSimBridge *b = esp_sim_bridge_get();
++    uint32_t len = MIN(m->tx_len, MBOX_BUF_SIZE);
++
++    m->rx_len = 0;
++    m->status = UINT32_MAX;
++    if (!b) {
++        return;
++    }
++    esp_sim_bridge_begin(b);
++    for (uint32_t i = 0; i < len; i += 4) {
++        unsigned n = MIN(len - i, 4u);
++        uint32_t bytes = 0;
++
++        for (unsigned j = 0; j < n; j++) {
++            bytes |= (uint32_t)m->tx[i + j] << (8 * j);
++        }
++        esp_sim_bridge_send(b, ESP_SIM_MSG_MBOX, op, ESP_SIM_MBOX_OP_DATA, n, bytes);
++    }
++    esp_sim_bridge_send(b, ESP_SIM_MSG_MBOX, op, ESP_SIM_MBOX_OP_CALL, 0, len);
++    if (!esp_sim_bridge_call(b, mbox_reply, m)) {
++        m->rx_len = 0;
++        m->status = UINT32_MAX;
++    }
++}
++
++static uint64_t mbox_read(void *opaque, hwaddr addr, unsigned size)
++{
++    EspSimMbox *m = opaque;
++    EspSimBridge *b = esp_sim_bridge_get();
++    uint64_t v = 0;
++
++    if (addr >= MBOX_TX_BUF && addr + size <= MBOX_TX_BUF + MBOX_BUF_SIZE) {
++        memcpy(&v, m->tx + addr - MBOX_TX_BUF, size);
++        return le64_to_cpu(v);
++    }
++    if (addr >= MBOX_RX_BUF && addr + size <= MBOX_RX_BUF + MBOX_BUF_SIZE) {
++        memcpy(&v, m->rx + addr - MBOX_RX_BUF, size);
++        return le64_to_cpu(v);
++    }
++    switch (addr) {
++    case MBOX_ID:
++        return b ? MBOX_MAGIC : 0;
++    case MBOX_TX_LEN:
++        return m->tx_len;
++    case MBOX_STATUS:
++        return m->status;
++    case MBOX_RX_LEN:
++        return m->rx_len;
++    case MBOX_PENDING:
++        return b ? b->mbox_pending : 0;
++    }
++    return 0;
++}
++
++static void mbox_write(void *opaque, hwaddr addr, uint64_t value, unsigned size)
++{
++    EspSimMbox *m = opaque;
++    EspSimBridge *b = esp_sim_bridge_get();
++
++    if (addr >= MBOX_TX_BUF && addr + size <= MBOX_TX_BUF + MBOX_BUF_SIZE) {
++        uint64_t v = cpu_to_le64(value);
++
++        memcpy(m->tx + addr - MBOX_TX_BUF, &v, size);
++        return;
++    }
++    switch (addr) {
++    case MBOX_CMD:
++        mbox_call(m, value);
++        break;
++    case MBOX_TX_LEN:
++        m->tx_len = MIN(value, MBOX_BUF_SIZE);
++        break;
++    case MBOX_PENDING:
++        if (b) {
++            b->mbox_pending &= ~(uint32_t)value;
++        }
++        break;
++    }
++}
++
++static const MemoryRegionOps mbox_ops = {
++    .read = mbox_read,
++    .write = mbox_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid.min_access_size = 1,
++    .valid.max_access_size = 4,
++    .impl.min_access_size = 1,
++    .impl.max_access_size = 4,
++};
++
++void esp_sim_bridge_map_mbox(MemoryRegion *sys_mem, hwaddr base)
++{
++    EspSimMbox *m = g_new0(EspSimMbox, 1);
++
++    memory_region_init_io(&m->iomem, NULL, &mbox_ops, m, "esp.sim-mbox", MBOX_SIZE);
++    memory_region_add_subregion_overlap(sys_mem, base, &m->iomem, 1);
++}
+diff --git a/hw/gpio/meson.build b/hw/gpio/meson.build
+index bb965df..d1c39fd 100644
+--- a/hw/gpio/meson.build
++++ b/hw/gpio/meson.build
+@@ -17,13 +17,13 @@ system_ss.add(when: 'CONFIG_RASPI', if_true: files(
+ system_ss.add(when: 'CONFIG_STM32L4X5_SOC', if_true: files('stm32l4x5_gpio.c'))
+ system_ss.add(when: 'CONFIG_ASPEED_SOC', if_true: files('aspeed_gpio.c'))
+ system_ss.add(when: 'CONFIG_SIFIVE_GPIO', if_true: files('sifive_gpio.c'))
+-system_ss.add(when: 'CONFIG_XTENSA_ESP32', if_true: files('esp32_gpio.c'))
+-system_ss.add(when: 'CONFIG_RISCV_ESP32C3', if_true: files('esp32_gpio.c', 'esp32c3_gpio.c'))
+-system_ss.add(when: 'CONFIG_RISCV_ESP32C5', if_true: files('esp32_gpio.c', 'esp32c3_gpio.c', 'esp32c5_gpio.c'))
+-system_ss.add(when: 'CONFIG_RISCV_ESP32C61', if_true: files('esp32_gpio.c', 'esp32c3_gpio.c', 'esp32c61_gpio.c'))
+-system_ss.add(when: 'CONFIG_RISCV_ESP32H4', if_true: files('esp32_gpio.c', 'esp32c3_gpio.c', 'esp32h4_gpio.c'))
+-system_ss.add(when: 'CONFIG_RISCV_ESP32P4', if_true: files('esp32_gpio.c', 'esp32c3_gpio.c', 'esp32p4_gpio.c'))
+-system_ss.add(when: 'CONFIG_RISCV_ESP32C6', if_true: files('esp32_gpio.c', 'esp32c3_gpio.c', 'esp32c6_gpio.c'))
+-system_ss.add(when: 'CONFIG_RISCV_ESP32H2', if_true: files('esp32_gpio.c', 'esp32c3_gpio.c', 'esp32h2_gpio.c'))
+-system_ss.add(when: 'CONFIG_XTENSA_ESP32S3', if_true: files('esp32_gpio.c', 'esp32s3_gpio.c'))
++system_ss.add(when: 'CONFIG_XTENSA_ESP32', if_true: files('esp32_gpio.c', 'esp_sim_bridge.c'))
++system_ss.add(when: 'CONFIG_RISCV_ESP32C3', if_true: files('esp32_gpio.c', 'esp_sim_bridge.c', 'esp32c3_gpio.c'))
++system_ss.add(when: 'CONFIG_RISCV_ESP32C5', if_true: files('esp32_gpio.c', 'esp_sim_bridge.c', 'esp32c3_gpio.c', 'esp32c5_gpio.c'))
++system_ss.add(when: 'CONFIG_RISCV_ESP32C61', if_true: files('esp32_gpio.c', 'esp_sim_bridge.c', 'esp32c3_gpio.c', 'esp32c61_gpio.c'))
++system_ss.add(when: 'CONFIG_RISCV_ESP32H4', if_true: files('esp32_gpio.c', 'esp_sim_bridge.c', 'esp32c3_gpio.c', 'esp32h4_gpio.c'))
++system_ss.add(when: 'CONFIG_RISCV_ESP32P4', if_true: files('esp32_gpio.c', 'esp_sim_bridge.c', 'esp32c3_gpio.c', 'esp32p4_gpio.c'))
++system_ss.add(when: 'CONFIG_RISCV_ESP32C6', if_true: files('esp32_gpio.c', 'esp_sim_bridge.c', 'esp32c3_gpio.c', 'esp32c6_gpio.c'))
++system_ss.add(when: 'CONFIG_RISCV_ESP32H2', if_true: files('esp32_gpio.c', 'esp_sim_bridge.c', 'esp32c3_gpio.c', 'esp32h2_gpio.c'))
++system_ss.add(when: 'CONFIG_XTENSA_ESP32S3', if_true: files('esp32_gpio.c', 'esp_sim_bridge.c', 'esp32s3_gpio.c'))
+ system_ss.add(when: 'CONFIG_PCF8574', if_true: files('pcf8574.c'))
+diff --git a/hw/i2c/esp32_i2c.c b/hw/i2c/esp32_i2c.c
+index 5f4022f..3e2f8f0 100644
+--- a/hw/i2c/esp32_i2c.c
++++ b/hw/i2c/esp32_i2c.c
+@@ -3,6 +3,7 @@
+ #include "qemu/module.h"
+ #include "qemu/error-report.h"
+ #include "hw/i2c/esp32_i2c.h"
++#include "hw/gpio/esp_sim_bridge.h"
+ #include "hw/irq.h"
+ 
+ static void esp32_i2c_do_transaction(Esp32I2CState * s);
+@@ -172,9 +173,110 @@ static void esp32_i2c_write(void * opaque, hwaddr addr, uint64_t value, unsigned
+     }
+ }
+ 
++typedef struct {
++    Esp32I2CState *s;
++    bool nack;
++    unsigned failed_cmd;
++} Esp32I2CSimReply;
++
++static bool esp32_i2c_sim_reply(void *opaque, const uint8_t *f)
++{
++    Esp32I2CSimReply *r = opaque;
++
++    if (f[0] == ESP_SIM_MSG_I2C_DATA) {
++        if (fifo8_num_free(&r->s->rx_fifo) == 0) {
++            error_report("esp32_i2c: RX FIFO overflow");
++        } else {
++            fifo8_push(&r->s->rx_fifo, f[4]);
++        }
++        return false;
++    }
++    r->nack = f[2] & ESP_SIM_I2C_NACK;
++    r->failed_cmd = f[3];
++    return true;
++}
++
++/*
++ * Arduino Simulasyon: the command list runs against the simulator's I2C
++ * targets. All steps go out as one batch and the vCPU waits for the answer
++ * (read bytes + ACK result), so a transaction costs one round trip.
++ */
++static void esp32_i2c_do_sim_transaction(Esp32I2CState *s, EspSimBridge *b)
++{
++    Esp32I2CSimReply reply = { .s = s };
++    int last = ESP32_I2C_CMD_COUNT - 1;
++    uint8_t end_op = 0;
++
++    esp_sim_bridge_begin(b);
++    for (int i_cmd = 0; i_cmd < ESP32_I2C_CMD_COUNT && !end_op; ++i_cmd) {
++        uint32_t cmd = s->cmd_reg[i_cmd];
++        uint8_t check = FIELD_EX32(cmd, I2C_CMD, ACK_CHECK_EN) &&
++                        FIELD_EX32(cmd, I2C_CMD, ACK_EXP) == 0 ? ESP_SIM_I2C_ACK_CHECK : 0;
++        size_t length = FIELD_EX32(cmd, I2C_CMD, BYTE_NUM);
++
++        switch (FIELD_EX32(cmd, I2C_CMD, OPCODE)) {
++        case I2C_OPCODE_RSTART:
++            s->trans_ongoing = false;
++            break;
++        case I2C_OPCODE_WRITE:
++            for (size_t n = 0; n < length; n++) {
++                uint8_t data = fifo8_is_empty(&s->tx_fifo) ? 0xff : fifo8_pop(&s->tx_fifo);
++                uint8_t op = s->trans_ongoing ? ESP_SIM_I2C_OP_WRITE : ESP_SIM_I2C_OP_START;
++
++                s->trans_ongoing = true;
++                esp_sim_bridge_send(b, ESP_SIM_MSG_I2C, s->sim_index, op | check, i_cmd, data);
++            }
++            break;
++        case I2C_OPCODE_READ:
++            for (size_t n = 0; n < length; n++) {
++                esp_sim_bridge_send(b, ESP_SIM_MSG_I2C, s->sim_index, ESP_SIM_I2C_OP_READ, i_cmd, 0);
++            }
++            break;
++        case I2C_OPCODE_STOP:
++            esp_sim_bridge_send(b, ESP_SIM_MSG_I2C, s->sim_index, ESP_SIM_I2C_OP_STOP, i_cmd, 0);
++            s->trans_ongoing = false;
++            end_op = I2C_OPCODE_STOP;
++            last = i_cmd;
++            break;
++        case I2C_OPCODE_END:
++            end_op = I2C_OPCODE_END;
++            last = i_cmd;
++            break;
++        default:
++            error_report("esp32_i2c: Invalid command %d opcode %d", i_cmd,
++                         (int)FIELD_EX32(cmd, I2C_CMD, OPCODE));
++            break;
++        }
++    }
++    esp_sim_bridge_send(b, ESP_SIM_MSG_I2C, s->sim_index, ESP_SIM_I2C_OP_EXEC, 0, 0);
++    if (!esp_sim_bridge_call(b, esp32_i2c_sim_reply, &reply)) {
++        reply.nack = true;
++        reply.failed_cmd = 0;
++    }
++    if (reply.nack) {
++        last = MIN(reply.failed_cmd, ESP32_I2C_CMD_COUNT - 1);
++        s->trans_ongoing = false;
++        s->int_raw_reg = FIELD_DP32(s->int_raw_reg, I2C_INT_RAW, ACK_ERR, 1);
++    } else if (end_op == I2C_OPCODE_STOP) {
++        s->int_raw_reg = FIELD_DP32(s->int_raw_reg, I2C_INT_RAW, TRANS_COMPLETE, 1);
++    } else if (end_op == I2C_OPCODE_END) {
++        s->int_raw_reg = FIELD_DP32(s->int_raw_reg, I2C_INT_RAW, END_DETECT, 1);
++    }
++    for (int i_cmd = 0; i_cmd <= last; ++i_cmd) {
++        s->cmd_reg[i_cmd] = FIELD_DP32(s->cmd_reg[i_cmd], I2C_CMD, DONE, 1);
++    }
++    esp32_i2c_update_irq(s);
++}
++
+ static void esp32_i2c_do_transaction(Esp32I2CState * s)
+ {
+     bool stop_or_end = false;
++    EspSimBridge *b = esp_sim_bridge_get();
++
++    if (b) {
++        esp32_i2c_do_sim_transaction(s, b);
++        return;
++    }
+     for (int i_cmd = 0; i_cmd < ESP32_I2C_CMD_COUNT && !stop_or_end; ++i_cmd) {
+         uint32_t cmd = s->cmd_reg[i_cmd];
+         char opcode = FIELD_EX32(cmd, I2C_CMD, OPCODE);
+diff --git a/hw/misc/esp32_ledc.c b/hw/misc/esp32_ledc.c
+index 9cebea9..3276609 100644
+--- a/hw/misc/esp32_ledc.c
++++ b/hw/misc/esp32_ledc.c
+@@ -3,9 +3,78 @@
+ #include "qemu/log.h"
+ #include "qapi/error.h"
+ #include "hw/misc/esp32_ledc.h"
++#include "hw/gpio/esp_sim_bridge.h"
+ 
+ #define ESP32_LEDC_REGS_SIZE (A_LEDC_CONF_REG + 4)
+ 
++/* LEDC_xSTIMERn_CONF_REG / LEDC_xSCHn_CONF0_REG fields */
++#define LEDC_TIMER_DUTY_RES_MASK    0x1f
++#define LEDC_TIMER_DIV_SHIFT        5
++#define LEDC_TIMER_DIV_MASK         0x3ffff     /* 10.8 fixed point */
++#define LEDC_TIMER_PAUSE            (1u << 23)
++#define LEDC_TIMER_RST              (1u << 24)
++#define LEDC_TIMER_TICK_SEL         (1u << 25)
++#define LEDC_CH_TIMER_SEL_MASK      3
++#define LEDC_CH_SIG_OUT_EN          (1u << 2)
++#define LEDC_CH_IDLE_LV             (1u << 3)
++#define LEDC_CONF_APB_CLK_SEL       (1u << 0)
++
++#define LEDC_APB_CLK_HZ     80000000.0
++#define LEDC_RC_FAST_HZ     8000000.0
++#define LEDC_REF_TICK_HZ    1000000.0
++
++/* Counter clock of a timer: high-speed timers 0-3, low-speed timers 4-7 */
++static double esp32_ledc_timer_clk(Esp32LEDCState *s, unsigned timer)
++{
++    if (!(s->timer_conf_reg[timer] & LEDC_TIMER_TICK_SEL)) {
++        return LEDC_REF_TICK_HZ;
++    }
++    if (timer < 4 || (s->conf_reg & LEDC_CONF_APB_CLK_SEL)) {
++        return LEDC_APB_CLK_HZ;
++    }
++    return LEDC_RC_FAST_HZ;
++}
++
++/* Reports the output waveform of a channel to the simulator when it changed. */
++static void esp32_ledc_report(Esp32LEDCState *s, unsigned ch)
++{
++    EspSimBridge *b = esp_sim_bridge_get();
++    uint32_t conf0 = s->channel_conf0_reg[ch];
++    unsigned timer = (conf0 & LEDC_CH_TIMER_SEL_MASK) + (ch < 8 ? 0 : 4);
++    uint32_t tconf = s->timer_conf_reg[timer];
++    unsigned res = tconf & LEDC_TIMER_DUTY_RES_MASK;
++    uint32_t div = (tconf >> LEDC_TIMER_DIV_SHIFT) & LEDC_TIMER_DIV_MASK;
++    uint32_t period = 0;
++    uint16_t duty = (conf0 & LEDC_CH_IDLE_LV) ? 0xffff : 0;
++
++    if (!b) {
++        return;
++    }
++    if ((conf0 & LEDC_CH_SIG_OUT_EN) && !(tconf & (LEDC_TIMER_PAUSE | LEDC_TIMER_RST)) &&
++        res && res <= 20 && div >= 256) {
++        double ns = (double)div / 256.0 * (double)(1u << res) * 1e9 / esp32_ledc_timer_clk(s, timer);
++        /* duty register: 4 fractional bits */
++        double high = (double)(s->duty_reg[ch] & 0x1ffffff) / 16.0 / (double)(1u << res);
++
++        period = ns >= UINT32_MAX ? UINT32_MAX : (uint32_t)(ns + 0.5);
++        duty = high >= 1.0 ? 0xffff : (uint16_t)(high * 0xffff + 0.5);
++    }
++    if (s->sim_reported[ch] && s->sim_period[ch] == period && s->sim_duty[ch] == duty) {
++        return;
++    }
++    s->sim_reported[ch] = true;
++    s->sim_period[ch] = period;
++    s->sim_duty[ch] = duty;
++    esp_sim_bridge_send(b, ESP_SIM_MSG_LEDC, ch, duty & 0xff, duty >> 8, period);
++}
++
++static void esp32_ledc_report_all(Esp32LEDCState *s)
++{
++    for (unsigned ch = 0; ch < ESP32_LEDC_CHANNEL_CNT; ch++) {
++        esp32_ledc_report(s, ch);
++    }
++}
++
+ static uint64_t esp32_ledc_read(void *opaque, hwaddr addr, unsigned int size)
+ {
+     Esp32LEDCState *s = ESP32_LEDC(opaque);
+@@ -33,6 +102,10 @@ static uint64_t esp32_ledc_read(void *opaque, hwaddr addr, unsigned int size)
+     case A_LEDC_LSCH7_CONF0_REG:
+         r = s->channel_conf0_reg[(addr - A_LEDC_HSCH0_CONF0_REG) / 0x14];
+         break;
++
++    case A_LEDC_CONF_REG:
++        r = s->conf_reg;
++        break;
+     }
+     return r;
+ }
+@@ -61,7 +134,15 @@ static void esp32_ledc_write(void *opaque, hwaddr addr,
+         if (((uint32_t)value & ((1 << 4) - 1)) != 0) {
+             s->duty_res[(addr - A_LEDC_HSTIMER0_CONF_REG) / 0x8] = (uint32_t)value & ((1 << 4) - 1);
+         }
+-        s->timer_conf_reg[(addr - A_LEDC_HSTIMER0_CONF_REG) / 0x8] = value;
++        if ((addr - A_LEDC_HSTIMER0_CONF_REG) % 0x8 == 0) {
++            s->timer_conf_reg[(addr - A_LEDC_HSTIMER0_CONF_REG) / 0x8] = value;
++            esp32_ledc_report_all(s);
++        }
++        break;
++
++    case A_LEDC_CONF_REG:
++        s->conf_reg = value;
++        esp32_ledc_report_all(s);
+         break;
+ 
+     case A_LEDC_HSCH0_CONF0_REG:
+@@ -81,6 +162,7 @@ static void esp32_ledc_write(void *opaque, hwaddr addr,
+     case A_LEDC_LSCH6_CONF0_REG:
+     case A_LEDC_LSCH7_CONF0_REG:
+         s->channel_conf0_reg[(addr - A_LEDC_HSCH0_CONF0_REG) / 0x14] = value;
++        esp32_ledc_report(s, (addr - A_LEDC_HSCH0_CONF0_REG) / 0x14);
+         break;
+ 
+     case A_LEDC_HSCH0_DUTY_REG:
+@@ -100,6 +182,8 @@ static void esp32_ledc_write(void *opaque, hwaddr addr,
+     case A_LEDC_LSCH6_DUTY_REG:
+     case A_LEDC_LSCH7_DUTY_REG:
+         led_set_intensity(&s->led[(addr - A_LEDC_HSCH0_DUTY_REG) / 0x14], esp32_ledc_get_percent(s, value, addr));
++        s->duty_reg[(addr - A_LEDC_HSCH0_DUTY_REG) / 0x14] = value;
++        esp32_ledc_report(s, (addr - A_LEDC_HSCH0_DUTY_REG) / 0x14);
+         break;
+     }
+ 
+diff --git a/hw/misc/esp32_rmt.c b/hw/misc/esp32_rmt.c
+new file mode 100644
+index 0000000..3095d3a
+--- /dev/null
++++ b/hw/misc/esp32_rmt.c
+@@ -0,0 +1,392 @@
++/*
++ * ESP32 RMT (transmit side) for the Arduino Simulasyon bridge
++ *
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License version 2 or
++ * (at your option) any later version.
++ */
++
++#include "qemu/osdep.h"
++#include "hw/irq.h"
++#include "hw/misc/esp32_rmt.h"
++#include "hw/gpio/esp_sim_bridge.h"
++
++#define A_RMT_CONF0(n)      (0x20 + 8 * (n))
++#define A_RMT_CONF1(n)      (0x24 + 8 * (n))
++#define A_RMT_INT_RAW       0xa0
++#define A_RMT_INT_ST        0xa4
++#define A_RMT_INT_ENA       0xa8
++#define A_RMT_INT_CLR       0xac
++#define A_RMT_TX_LIM(n)     (0xd0 + 4 * (n))
++#define A_RMT_APB_CONF      0xf0
++#define A_RMT_DATE          0xfc
++
++#define RMT_CONF0_DIV_MASK          0xff
++#define RMT_CONF0_MEM_SIZE_SHIFT    24
++#define RMT_CONF0_MEM_SIZE_MASK     0xf
++#define RMT_CONF1_TX_START          (1u << 0)
++#define RMT_CONF1_MEM_RD_RST        (1u << 3)
++#define RMT_CONF1_APB_MEM_RST       (1u << 4)
++#define RMT_CONF1_REF_ALWAYS_ON     (1u << 17)
++#define RMT_CONF1_IDLE_OUT_LV       (1u << 18)
++#define RMT_CONF1_IDLE_OUT_EN       (1u << 19)
++#define RMT_TX_LIM_MASK             0x1ff
++#define RMT_APB_MEM_TX_WRAP_EN      (1u << 1)
++#define RMT_INT_TX_END(n)           (1u << (3 * (n)))
++#define RMT_INT_TX_THR(n)           (1u << (24 + (n)))
++#define RMT_DURATION_MASK           0x7fff
++#define RMT_DATE_VALUE              0x16022600
++/* Reset value of CONF0: DIV_CNT 2, MEM_SIZE 1 */
++#define RMT_CONF0_RESET             ((1u << RMT_CONF0_MEM_SIZE_SHIFT) | 2)
++
++/* Counter clock period in ps: APB (80 MHz) or REF_TICK (1 MHz) */
++#define RMT_APB_PERIOD_PS           12500
++#define RMT_REF_TICK_PERIOD_PS      1000000
++
++#define RMT_REFILL_POLL_NS          1000
++#define RMT_REFILL_WAIT_MAX_NS      (10 * 1000 * 1000)
++
++static void esp32_rmt_update_irq(Esp32RmtState *s)
++{
++    qemu_set_irq(s->irq, (s->regs[A_RMT_INT_RAW / 4] & s->regs[A_RMT_INT_ENA / 4]) != 0);
++}
++
++static void esp32_rmt_raise(Esp32RmtState *s, uint32_t bits)
++{
++    s->regs[A_RMT_INT_RAW / 4] |= bits;
++    esp32_rmt_update_irq(s);
++}
++
++static uint32_t esp32_rmt_tick_ps(Esp32RmtState *s, unsigned n)
++{
++    unsigned div = s->regs[A_RMT_CONF0(n) / 4] & RMT_CONF0_DIV_MASK;
++    bool apb = s->regs[A_RMT_CONF1(n) / 4] & RMT_CONF1_REF_ALWAYS_ON;
++
++    return (div ? div : 256) * (apb ? RMT_APB_PERIOD_PS : RMT_REF_TICK_PERIOD_PS);
++}
++
++static uint8_t esp32_rmt_idle_level(Esp32RmtState *s, unsigned n)
++{
++    uint32_t conf1 = s->regs[A_RMT_CONF1(n) / 4];
++
++    return (conf1 & RMT_CONF1_IDLE_OUT_EN) && (conf1 & RMT_CONF1_IDLE_OUT_LV);
++}
++
++static void esp32_rmt_send(Esp32RmtChannel *c, uint8_t flags)
++{
++    EspSimBridge *b = esp_sim_bridge_get();
++
++    if (b) {
++        esp_sim_bridge_send(b, ESP_SIM_MSG_RMT, c->index, ESP_SIM_RMT_OP_SEND | flags,
++                            esp32_rmt_idle_level(c->rmt, c->index), esp32_rmt_tick_ps(c->rmt, c->index));
++    }
++}
++
++static unsigned esp32_rmt_block_words(Esp32RmtState *s, unsigned n)
++{
++    unsigned mem_size = (s->regs[A_RMT_CONF0(n) / 4] >> RMT_CONF0_MEM_SIZE_SHIFT) & RMT_CONF0_MEM_SIZE_MASK;
++
++    return ESP32_RMT_BLOCK_WORDS * MAX(mem_size, 1);
++}
++
++static bool esp32_rmt_wrap(Esp32RmtState *s)
++{
++    return s->regs[A_RMT_APB_CONF / 4] & RMT_APB_MEM_TX_WRAP_EN;
++}
++
++/* Words of one chunk: TX_LIM in wrap mode, else the whole block */
++static unsigned esp32_rmt_chunk_words(Esp32RmtState *s, unsigned n)
++{
++    unsigned limit = s->regs[A_RMT_TX_LIM(n) / 4] & RMT_TX_LIM_MASK;
++
++    return esp32_rmt_wrap(s) && limit ? limit : esp32_rmt_block_words(s, n);
++}
++
++static unsigned esp32_rmt_ram_index(unsigned n, unsigned pos)
++{
++    return (ESP32_RMT_BLOCK_WORDS * n + pos) % ESP32_RMT_RAM_WORDS;
++}
++
++/* Calls fn on the RAM index of each word of the next chunk; stops when fn returns false. */
++static void esp32_rmt_for_next_chunk(Esp32RmtChannel *c, bool (*fn)(Esp32RmtState *, unsigned, void *), void *opaque)
++{
++    unsigned block = esp32_rmt_block_words(c->rmt, c->index);
++    unsigned count = esp32_rmt_chunk_words(c->rmt, c->index);
++    unsigned pos = c->pos;
++
++    for (unsigned i = 0; i < count; i++, pos++) {
++        if (pos >= block) {
++            pos = 0;
++        }
++        if (!fn(c->rmt, esp32_rmt_ram_index(c->index, pos), opaque)) {
++            return;
++        }
++    }
++}
++
++static bool esp32_rmt_unmark(Esp32RmtState *s, unsigned idx, void *opaque)
++{
++    s->written[idx] = false;
++    return true;
++}
++
++static bool esp32_rmt_check_refilled(Esp32RmtState *s, unsigned idx, void *opaque)
++{
++    uint32_t word = s->ram[idx];
++
++    if (!s->written[idx]) {
++        *(bool *)opaque = false;
++        return false;
++    }
++    /* An end marker: the words after it are not sent */
++    return (word & RMT_DURATION_MASK) && ((word >> 16) & RMT_DURATION_MASK);
++}
++
++/* The driver has stored every word of the next chunk since the threshold interrupt asked for them */
++static bool esp32_rmt_refilled(Esp32RmtChannel *c)
++{
++    bool done = true;
++
++    esp32_rmt_for_next_chunk(c, esp32_rmt_check_refilled, &done);
++    return done;
++}
++
++/*
++ * Sends the next chunk (TX_LIM words in wrap mode, else the whole block) the
++ * moment the transmitter reaches it: in wrap mode the driver refills the
++ * words already sent from its threshold interrupt.
++ */
++static void esp32_rmt_send_chunk(Esp32RmtChannel *c)
++{
++    Esp32RmtState *s = c->rmt;
++    unsigned n = c->index;
++    EspSimBridge *b = esp_sim_bridge_get();
++    unsigned block = esp32_rmt_block_words(s, n);
++    bool wrap = esp32_rmt_wrap(s);
++    unsigned count = esp32_rmt_chunk_words(s, n);
++    uint64_t ticks = 0;
++    bool end = false;
++
++    for (unsigned i = 0; i < count && !end; i++) {
++        uint32_t word;
++        unsigned d0, d1;
++
++        if (c->pos >= block) {
++            c->pos = 0;
++        }
++        word = s->ram[esp32_rmt_ram_index(n, c->pos++)];
++        d0 = word & RMT_DURATION_MASK;
++        d1 = (word >> 16) & RMT_DURATION_MASK;
++        if (!d0) {
++            end = true;
++            break;
++        }
++        if (b) {
++            esp_sim_bridge_send(b, ESP_SIM_MSG_RMT, n, ESP_SIM_RMT_OP_DATA, 0, word);
++        }
++        ticks += d0 + d1;
++        end = !d1 || (!wrap && c->pos >= block);
++    }
++    esp32_rmt_send(c, end ? ESP_SIM_RMT_LAST : 0);
++    c->last = end;
++    c->elapsed_ps += ticks * esp32_rmt_tick_ps(s, n);
++    timer_mod_ns(&c->timer, c->start_ns + c->elapsed_ps / 1000);
++}
++
++static void esp32_rmt_chunk_done(void *opaque)
++{
++    Esp32RmtChannel *c = opaque;
++
++    if (!c->active) {
++        return;
++    }
++    if (c->last) {
++        c->active = false;
++        esp32_rmt_raise(c->rmt, RMT_INT_TX_END(c->index));
++        return;
++    }
++    /*
++     * The vCPU may lag the virtual clock, and the driver's threshold interrupt
++     * clears its flag before it refills: the next chunk waits until the driver
++     * has stored all its words (or an end marker) again. Each chunk lasts its
++     * own wire time from the moment it is read, so a late one does not make
++     * the following ones catch up. The simulator plays the chunks back to back
++     * (no gap on the wire); a driver that never answers gets the old words
++     * after a while.
++     */
++    if (c->refill_pending && !esp32_rmt_refilled(c) && c->wait_ns < RMT_REFILL_WAIT_MAX_NS) {
++        c->wait_ns += RMT_REFILL_POLL_NS;
++        timer_mod_ns(&c->timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + RMT_REFILL_POLL_NS);
++        return;
++    }
++    c->wait_ns = 0;
++    c->start_ns = MAX(c->start_ns, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) - (int64_t)(c->elapsed_ps / 1000));
++    /* The next chunk is read before the interrupt lets the driver refill the one just sent */
++    esp32_rmt_send_chunk(c);
++    if (!c->last) {
++        esp32_rmt_for_next_chunk(c, esp32_rmt_unmark, NULL);
++        c->refill_pending = true;
++    }
++    esp32_rmt_raise(c->rmt, RMT_INT_TX_THR(c->index));
++}
++
++static void esp32_rmt_start(Esp32RmtChannel *c)
++{
++    c->active = true;
++    c->start_ns = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    c->elapsed_ps = 0;
++    c->wait_ns = 0;
++    c->refill_pending = false;
++    esp32_rmt_send_chunk(c);
++}
++
++static void esp32_rmt_stop(Esp32RmtChannel *c)
++{
++    timer_del(&c->timer);
++    c->active = false;
++    esp32_rmt_send(c, ESP_SIM_RMT_LAST);
++}
++
++static void esp32_rmt_write_conf1(Esp32RmtState *s, unsigned n, uint32_t value)
++{
++    Esp32RmtChannel *c = &s->ch[n];
++
++    /* TX_START and the pointer resets act on the write and read back as 0 */
++    s->regs[A_RMT_CONF1(n) / 4] = value & ~(RMT_CONF1_TX_START | RMT_CONF1_MEM_RD_RST | RMT_CONF1_APB_MEM_RST);
++    if (value & RMT_CONF1_MEM_RD_RST) {
++        if (c->active) {
++            esp32_rmt_stop(c);
++        }
++        c->pos = 0;
++    }
++    if ((value & RMT_CONF1_TX_START) && !c->active) {
++        esp32_rmt_start(c);
++    }
++}
++
++static uint32_t esp32_rmt_read32(Esp32RmtState *s, hwaddr addr)
++{
++    if (addr >= ESP32_RMT_RAM_OFFSET) {
++        return s->ram[(addr - ESP32_RMT_RAM_OFFSET) / 4];
++    }
++    if (addr >= ESP32_RMT_REGS_SIZE) {
++        return 0;
++    }
++    if (addr == A_RMT_INT_ST) {
++        return s->regs[A_RMT_INT_RAW / 4] & s->regs[A_RMT_INT_ENA / 4];
++    }
++    return s->regs[addr / 4];
++}
++
++static void esp32_rmt_write32(Esp32RmtState *s, hwaddr addr, uint32_t value)
++{
++    if (addr >= ESP32_RMT_RAM_OFFSET) {
++        s->ram[(addr - ESP32_RMT_RAM_OFFSET) / 4] = value;
++        s->written[(addr - ESP32_RMT_RAM_OFFSET) / 4] = true;
++        return;
++    }
++    if (addr >= ESP32_RMT_REGS_SIZE) {
++        return;
++    }
++    if (addr >= A_RMT_CONF0(0) && addr < A_RMT_CONF0(ESP32_RMT_CHANNELS) && (addr & 4)) {
++        esp32_rmt_write_conf1(s, (addr - A_RMT_CONF1(0)) / 8, value);
++        return;
++    }
++    switch (addr) {
++    case A_RMT_INT_CLR:
++        s->regs[A_RMT_INT_RAW / 4] &= ~value;
++        break;
++    case A_RMT_INT_RAW:
++    case A_RMT_INT_ST:
++        return;
++    default:
++        s->regs[addr / 4] = value;
++        break;
++    }
++    esp32_rmt_update_irq(s);
++}
++
++/* Byte and half-word accesses (the driver may copy symbols bytewise) merge into the word. */
++static uint64_t esp32_rmt_read(void *opaque, hwaddr addr, unsigned int size)
++{
++    unsigned shift = 8 * (addr & 3);
++
++    return extract64(esp32_rmt_read32(ESP32_RMT(opaque), addr & ~3), shift, 8 * size);
++}
++
++static void esp32_rmt_write(void *opaque, hwaddr addr, uint64_t value, unsigned int size)
++{
++    Esp32RmtState *s = ESP32_RMT(opaque);
++    hwaddr word = addr & ~3;
++    unsigned shift = 8 * (addr & 3);
++
++    if (size < 4) {
++        value = deposit64(esp32_rmt_read32(s, word), shift, 8 * size, value);
++    }
++    esp32_rmt_write32(s, word, value);
++}
++
++static const MemoryRegionOps esp32_rmt_ops = {
++    .read = esp32_rmt_read,
++    .write = esp32_rmt_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid.min_access_size = 1,
++    .valid.max_access_size = 4,
++};
++
++static void esp32_rmt_reset_hold(Object *obj, ResetType type)
++{
++    Esp32RmtState *s = ESP32_RMT(obj);
++
++    for (unsigned n = 0; n < ESP32_RMT_CHANNELS; n++) {
++        /* The simulator holds its clock at the end of a running transmission until it ends */
++        if (s->ch[n].active) {
++            esp32_rmt_stop(&s->ch[n]);
++        }
++    }
++    memset(s->regs, 0, sizeof(s->regs));
++    memset(s->ram, 0, sizeof(s->ram));
++    memset(s->written, true, sizeof(s->written));
++    for (unsigned n = 0; n < ESP32_RMT_CHANNELS; n++) {
++        s->ch[n].pos = 0;
++        s->regs[A_RMT_CONF0(n) / 4] = RMT_CONF0_RESET;
++    }
++    s->regs[A_RMT_DATE / 4] = RMT_DATE_VALUE;
++    qemu_irq_lower(s->irq);
++}
++
++static void esp32_rmt_init(Object *obj)
++{
++    Esp32RmtState *s = ESP32_RMT(obj);
++
++    memory_region_init_io(&s->iomem, obj, &esp32_rmt_ops, s, TYPE_ESP32_RMT, ESP32_RMT_IO_SIZE);
++    sysbus_init_mmio(SYS_BUS_DEVICE(obj), &s->iomem);
++    sysbus_init_irq(SYS_BUS_DEVICE(obj), &s->irq);
++    for (unsigned n = 0; n < ESP32_RMT_CHANNELS; n++) {
++        s->ch[n].rmt = s;
++        s->ch[n].index = n;
++        timer_init_ns(&s->ch[n].timer, QEMU_CLOCK_VIRTUAL, esp32_rmt_chunk_done, &s->ch[n]);
++    }
++}
++
++static void esp32_rmt_class_init(ObjectClass *klass, void *data)
++{
++    ResettableClass *rc = RESETTABLE_CLASS(klass);
++
++    rc->phases.hold = esp32_rmt_reset_hold;
++}
++
++static const TypeInfo esp32_rmt_info = {
++    .name = TYPE_ESP32_RMT,
++    .parent = TYPE_SYS_BUS_DEVICE,
++    .instance_size = sizeof(Esp32RmtState),
++    .instance_init = esp32_rmt_init,
++    .class_init = esp32_rmt_class_init,
++};
++
++static void esp32_rmt_register_types(void)
++{
++    type_register_static(&esp32_rmt_info);
++}
++
++type_init(esp32_rmt_register_types)
+diff --git a/hw/misc/esp32_sens.c b/hw/misc/esp32_sens.c
+new file mode 100644
+index 0000000..b15515a
+--- /dev/null
++++ b/hw/misc/esp32_sens.c
+@@ -0,0 +1,157 @@
++/*
++ * ESP32 SENS (SAR ADC) model for the Arduino Simulasyon bridge
++ *
++ * A rising MEASn_START_SAR bit converts the channel selected in SARn_EN_PAD:
++ * the request goes to the simulator, which answers with the 12-bit reading of
++ * the pad's net voltage at the channel's attenuation. Virtual time stands
++ * still meanwhile, so the result is ready (MEASn_DONE_SAR) on the next read.
++ * Other registers are plain storage.
++ *
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License version 2 or
++ * (at your option) any later version.
++ */
++
++#include "qemu/osdep.h"
++#include "qemu/bswap.h"
++#include "qemu/host-utils.h"
++#include "hw/sysbus.h"
++#include "hw/misc/esp32_sens.h"
++#include "hw/gpio/esp_sim_bridge.h"
++
++#define A_SENS_SAR_START_FORCE  0x2c
++#define A_SENS_SAR_ATTEN1       0x34
++#define A_SENS_SAR_ATTEN2       0x38
++#define A_SENS_SAR_MEAS_START1  0x54
++#define A_SENS_SAR_MEAS_START2  0x94
++
++/* SENS_SAR_MEAS_STARTn_REG fields */
++#define SENS_MEAS_DATA_MASK     0xffffu
++#define SENS_MEAS_DONE          (1u << 16)
++#define SENS_MEAS_START         (1u << 17)
++#define SENS_EN_PAD_SHIFT       19
++#define SENS_EN_PAD_MASK        0xfffu
++
++/* SENS_SAR_START_FORCE_REG: SARn_BIT_WIDTH (0: 9 bits ... 3: 12 bits) */
++#define SENS_BIT_WIDTH_MASK     3u
++#define SENS_SAR1_BIT_WIDTH_SHIFT 0
++#define SENS_SAR2_BIT_WIDTH_SHIFT 2
++
++#define ADC_MAX_RAW             4095u
++
++/* Pad (GPIO) of each channel */
++static const uint8_t adc1_gpio[] = { 36, 37, 38, 39, 32, 33, 34, 35 };
++static const uint8_t adc2_gpio[] = { 4, 0, 2, 15, 13, 12, 14, 27, 25, 26 };
++
++static bool esp32_sens_reply(void *opaque, const uint8_t *f)
++{
++    if (f[0] != ESP_SIM_MSG_ADC_DATA) {
++        return false;
++    }
++    *(uint32_t *)opaque = ldl_le_p(f + 4);
++    return true;
++}
++
++static uint32_t esp32_sens_convert(Esp32SensState *s, unsigned unit, uint32_t pads)
++{
++    const uint8_t *gpio = unit == 1 ? adc1_gpio : adc2_gpio;
++    unsigned count = unit == 1 ? ARRAY_SIZE(adc1_gpio) : ARRAY_SIZE(adc2_gpio);
++    uint32_t atten_reg = s->regs[(unit == 1 ? A_SENS_SAR_ATTEN1 : A_SENS_SAR_ATTEN2) / 4];
++    unsigned width_shift = unit == 1 ? SENS_SAR1_BIT_WIDTH_SHIFT : SENS_SAR2_BIT_WIDTH_SHIFT;
++    unsigned width = (s->regs[A_SENS_SAR_START_FORCE / 4] >> width_shift) & SENS_BIT_WIDTH_MASK;
++    unsigned channel = ctz32(pads);
++    EspSimBridge *b = esp_sim_bridge_get();
++    uint32_t raw = 0;
++
++    if (!pads || channel >= count || !b) {
++        return 0;
++    }
++    esp_sim_bridge_begin(b);
++    esp_sim_bridge_send(b, ESP_SIM_MSG_ADC, gpio[channel], (atten_reg >> (channel * 2)) & 3, unit, channel);
++    if (!esp_sim_bridge_call(b, esp32_sens_reply, &raw)) {
++        return 0;
++    }
++    return MIN(raw, ADC_MAX_RAW) >> (3 - width);
++}
++
++static void esp32_sens_meas_write(Esp32SensState *s, unsigned unit, hwaddr addr, uint32_t value)
++{
++    uint32_t old = s->regs[addr / 4];
++    uint32_t result = old & SENS_MEAS_DATA_MASK;
++
++    if (value & SENS_MEAS_START) {
++        result |= old & SENS_MEAS_DONE;
++        if (!(old & SENS_MEAS_START)) {
++            uint32_t pads = (value >> SENS_EN_PAD_SHIFT) & SENS_EN_PAD_MASK;
++
++            result = SENS_MEAS_DONE | esp32_sens_convert(s, unit, pads);
++        }
++    }
++    s->regs[addr / 4] = (value & ~(SENS_MEAS_DONE | SENS_MEAS_DATA_MASK)) | result;
++}
++
++static uint64_t esp32_sens_read(void *opaque, hwaddr addr, unsigned int size)
++{
++    return ESP32_SENS(opaque)->regs[addr / 4];
++}
++
++static void esp32_sens_write(void *opaque, hwaddr addr, uint64_t value, unsigned int size)
++{
++    Esp32SensState *s = ESP32_SENS(opaque);
++
++    switch (addr) {
++    case A_SENS_SAR_MEAS_START1:
++        esp32_sens_meas_write(s, 1, addr, value);
++        break;
++    case A_SENS_SAR_MEAS_START2:
++        esp32_sens_meas_write(s, 2, addr, value);
++        break;
++    default:
++        s->regs[addr / 4] = value;
++    }
++}
++
++static const MemoryRegionOps esp32_sens_ops = {
++    .read = esp32_sens_read,
++    .write = esp32_sens_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid.min_access_size = 4,
++    .valid.max_access_size = 4,
++};
++
++static void esp32_sens_reset_hold(Object *obj, ResetType type)
++{
++    Esp32SensState *s = ESP32_SENS(obj);
++
++    memset(s->regs, 0, sizeof(s->regs));
++}
++
++static void esp32_sens_init(Object *obj)
++{
++    Esp32SensState *s = ESP32_SENS(obj);
++
++    memory_region_init_io(&s->iomem, obj, &esp32_sens_ops, s, TYPE_ESP32_SENS, ESP32_SENS_REGS_SIZE);
++    sysbus_init_mmio(SYS_BUS_DEVICE(obj), &s->iomem);
++}
++
++static void esp32_sens_class_init(ObjectClass *klass, void *data)
++{
++    ResettableClass *rc = RESETTABLE_CLASS(klass);
++
++    rc->phases.hold = esp32_sens_reset_hold;
++}
++
++static const TypeInfo esp32_sens_info = {
++    .name = TYPE_ESP32_SENS,
++    .parent = TYPE_SYS_BUS_DEVICE,
++    .instance_size = sizeof(Esp32SensState),
++    .instance_init = esp32_sens_init,
++    .class_init = esp32_sens_class_init,
++};
++
++static void esp32_sens_register_types(void)
++{
++    type_register_static(&esp32_sens_info);
++}
++
++type_init(esp32_sens_register_types)
+diff --git a/hw/misc/meson.build b/hw/misc/meson.build
+index dc9ff35..bf77731 100644
+--- a/hw/misc/meson.build
++++ b/hw/misc/meson.build
+@@ -144,6 +144,8 @@ system_ss.add(when: 'CONFIG_XTENSA_ESP32', if_true: files(
+   'esp32_sha.c',
+   'esp32_aes.c',
+   'esp32_ledc.c',
++  'esp32_sens.c',
++  'esp32_rmt.c',
+   'esp32_flash_enc.c',
+   'ssi_psram.c'
+ ))
+diff --git a/hw/nvram/esp32_efuse.c b/hw/nvram/esp32_efuse.c
+index c540cb9..2f57f49 100644
+--- a/hw/nvram/esp32_efuse.c
++++ b/hw/nvram/esp32_efuse.c
+@@ -237,6 +237,10 @@ static const MemoryRegionOps esp32_efuse_ops = {
+     .endianness = DEVICE_LITTLE_ENDIAN,
+ };
+ 
++/* EFUSE_BLK0_RDATA4_REG: ADC_VREF field */
++#define ESP32_EFUSE_ADC_VREF_SHIFT  8
++#define ESP32_EFUSE_ADC_VREF_1100MV 0x10u
++
+ static void esp32_efuse_reset_hold(Object *obj, ResetType type)
+ {
+     Esp32EfuseState *s = ESP32_EFUSE(obj);
+@@ -257,6 +261,13 @@ static void esp32_efuse_realize(DeviceState *dev, Error **errp)
+             error_setg(errp, "%s: failed to set permission (%d)", __func__, ret);
+             return;
+         }
++    } else {
++        /*
++         * Arduino Simulasyon: without an eFuse image, burn the ADC Vref like a
++         * factory-calibrated chip so the ADC calibration of ESP-IDF works.
++         * Sign-magnitude deviation in 7 mV steps; "-0" is nominal 1100 mV.
++         */
++        s->efuse_rd.blk0_d4 |= ESP32_EFUSE_ADC_VREF_1100MV << ESP32_EFUSE_ADC_VREF_SHIFT;
+     }
+ }
+ 
+diff --git a/hw/riscv/esp32c3.c b/hw/riscv/esp32c3.c
+index f3a824c..ee58e83 100644
+--- a/hw/riscv/esp32c3.c
++++ b/hw/riscv/esp32c3.c
+@@ -10,6 +10,7 @@
+ #include "qemu/osdep.h"
+ #include "qemu/log.h"
+ #include "qemu/error-report.h"
++#include "hw/gpio/esp_sim_bridge.h"
+ #include "hw/qdev-properties.h"
+ #include "qemu/units.h"
+ #include "qemu/datadir.h"
+@@ -493,6 +494,12 @@ static void esp32c3_machine_init(MachineState *machine)
+         sysbus_realize(SYS_BUS_DEVICE(&ms->gpio), &error_fatal);
+         MemoryRegion *mr = sysbus_mmio_get_region(SYS_BUS_DEVICE(&ms->gpio), 0);
+         memory_region_add_subregion_overlap(sys_mem, DR_REG_GPIO_BASE, mr, 0);
++        MemoryRegion *iomux = sysbus_mmio_get_region(SYS_BUS_DEVICE(&ms->gpio), 1);
++        memory_region_add_subregion_overlap(sys_mem, DR_REG_IO_MUX_BASE, iomux, 1);
++    /* Arduino Simulasyon firmware mailbox (unused address range) */
++    esp_sim_bridge_map_mbox(sys_mem, 0x600fe000);
++        sysbus_connect_irq(SYS_BUS_DEVICE(&ms->gpio), 0,
++                           qdev_get_gpio_in(intmatrix_dev, ETS_GPIO_INTR_SOURCE));
+     }
+ 
+     /* (Extmem) Cache realization */
+diff --git a/hw/ssi/esp32_spi.c b/hw/ssi/esp32_spi.c
+index 65ca666..8684647 100644
+--- a/hw/ssi/esp32_spi.c
++++ b/hw/ssi/esp32_spi.c
+@@ -10,6 +10,7 @@
+ 
+ #include "qemu/osdep.h"
+ #include "qemu/log.h"
++#include "qemu/host-utils.h"
+ #include "qemu/module.h"
+ #include "sysemu/sysemu.h"
+ #include "hw/hw.h"
+@@ -20,6 +21,7 @@
+ #include "hw/ssi/ssi.h"
+ #include "hw/ssi/esp32_spi.h"
+ #include "hw/misc/esp32_flash_enc.h"
++#include "hw/gpio/esp_sim_bridge.h"
+ 
+ 
+ 
+@@ -220,8 +222,154 @@ static void maybe_encrypt_data(Esp32SpiState *s)
+     }
+ }
+ 
++/* Byte offset of the W8 register (USR_MOSI/MISO_HIGHPART) */
++#define ESP32_SPI_HIGHPART_OFFSET   32
++
++typedef struct Esp32SpiSimTx {
++    EspSimBridge *b;
++    uint8_t host;
++    bool lsb_first;
++    uint32_t word;
++    unsigned count;     /* bytes collected in word */
++    unsigned total;     /* bytes sent */
++} Esp32SpiSimTx;
++
++typedef struct Esp32SpiSimReply {
++    Esp32SpiState *s;
++    bool lsb_first;
++    unsigned pos;       /* MISO bytes received so far */
++    unsigned rx_start;  /* index of the first byte that goes to the buffer */
++    unsigned rx_bytes;
++    unsigned rx_off;    /* buffer offset it goes to */
++} Esp32SpiSimReply;
++
++static uint8_t esp32_spi_buf_byte(Esp32SpiState *s, unsigned i)
++{
++    return s->data_reg[(i / 4) % ESP32_SPI_BUF_WORDS] >> (8 * (i % 4));
++}
++
++static void esp32_spi_set_buf_byte(Esp32SpiState *s, unsigned i, uint8_t value)
++{
++    uint32_t *word = &s->data_reg[(i / 4) % ESP32_SPI_BUF_WORDS];
++    unsigned shift = 8 * (i % 4);
++
++    *word = (*word & ~(0xffu << shift)) | ((uint32_t)value << shift);
++}
++
++static void esp32_spi_sim_flush(Esp32SpiSimTx *tx)
++{
++    if (tx->count) {
++        esp_sim_bridge_send(tx->b, ESP_SIM_MSG_SPI, tx->host, ESP_SIM_SPI_OP_DATA, tx->count, tx->word);
++    }
++    tx->word = 0;
++    tx->count = 0;
++}
++
++static void esp32_spi_sim_push(Esp32SpiSimTx *tx, uint8_t byte)
++{
++    /* The simulator's targets shift MSB first: an LSB-first byte arrives bit-reversed */
++    tx->word |= (uint32_t)(tx->lsb_first ? revbit8(byte) : byte) << (8 * tx->count);
++    tx->total++;
++    if (++tx->count == 4) {
++        esp32_spi_sim_flush(tx);
++    }
++}
++
++static bool esp32_spi_sim_reply(void *opaque, const uint8_t *f)
++{
++    Esp32SpiSimReply *r = opaque;
++
++    if (f[0] == ESP_SIM_MSG_SPI_DONE) {
++        return true;
++    }
++    if (f[0] != ESP_SIM_MSG_SPI_DATA) {
++        return false;
++    }
++    for (unsigned n = 0; n < MIN(f[3], 4); n++, r->pos++) {
++        uint8_t byte = r->lsb_first ? revbit8(f[4 + n]) : f[4 + n];
++
++        if (r->pos >= r->rx_start && r->pos < r->rx_start + r->rx_bytes) {
++            esp32_spi_set_buf_byte(r->s, r->rx_off + r->pos - r->rx_start, byte);
++        }
++    }
++    return false;
++}
++
++/* Command, address and dummy phases as the bytes a target sees */
++static void esp32_spi_sim_prefix(Esp32SpiState *s, Esp32SpiSimTx *tx)
++{
++    if (FIELD_EX32(s->user_reg, SPI_USER, COMMAND)) {
++        int bytes = bitlen_to_bytes(FIELD_EX32(s->user2_reg, SPI_USER2, COMMAND_BITLEN));
++        uint32_t cmd = FIELD_EX32(s->user2_reg, SPI_USER2, COMMAND_VALUE);
++
++        for (int i = 0; i < bytes; i++) {
++            esp32_spi_sim_push(tx, cmd >> (8 * i));
++        }
++    }
++    if (FIELD_EX32(s->user_reg, SPI_USER, ADDR)) {
++        int bytes = MIN(bitlen_to_bytes(FIELD_EX32(s->user1_reg, SPI_USER1, ADDR_BITLEN)), 4);
++
++        for (int i = 0; i < bytes; i++) {
++            esp32_spi_sim_push(tx, s->addr_reg >> (24 - 8 * i));
++        }
++    }
++    if (FIELD_EX32(s->user_reg, SPI_USER, DUMMY)) {
++        int bytes = (FIELD_EX32(s->user1_reg, SPI_USER1, DUMMY_CYCLELEN) + 1) / 8;
++
++        for (int i = 0; i < bytes; i++) {
++            esp32_spi_sim_push(tx, 0xff);
++        }
++    }
++}
++
++/*
++ * Arduino Simulasyon: a user transaction of SPI2/SPI3 runs against the
++ * simulator's SPI targets (chip select is the targets' CS net level). The
++ * bytes go out as one batch; if MISO data is wanted the vCPU waits for it.
++ */
++static void esp32_spi_do_sim_usr(Esp32SpiState *s, EspSimBridge *b)
++{
++    Esp32SpiSimTx tx = {
++        .b = b, .host = s->sim_index,
++        .lsb_first = FIELD_EX32(s->ctrl_reg, SPI_CTRL, WR_BIT_ORDER),
++    };
++    Esp32SpiSimReply reply = {
++        .s = s, .lsb_first = FIELD_EX32(s->ctrl_reg, SPI_CTRL, RD_BIT_ORDER),
++        .rx_off = FIELD_EX32(s->user_reg, SPI_USER, MISO_HIGHPART) ? ESP32_SPI_HIGHPART_OFFSET : 0,
++    };
++    unsigned tx_off = FIELD_EX32(s->user_reg, SPI_USER, MOSI_HIGHPART) ? ESP32_SPI_HIGHPART_OFFSET : 0;
++    unsigned tx_bytes = FIELD_EX32(s->user_reg, SPI_USER, MOSI) ? bitlen_to_bytes(s->mosi_dlen_reg) : 0;
++    bool full_duplex = FIELD_EX32(s->user_reg, SPI_USER, DOUTDIN);
++    unsigned data_bytes;
++
++    reply.rx_bytes = FIELD_EX32(s->user_reg, SPI_USER, MISO) ? bitlen_to_bytes(s->miso_dlen_reg) : 0;
++    if (full_duplex) {
++        /* Arduino's write-only transfers leave MISO on with a 1-bit length */
++        reply.rx_bytes = reply.rx_bytes && s->miso_dlen_reg ? tx_bytes : 0;
++    }
++    tx_bytes = MIN(tx_bytes, ESP32_SPI_BUF_WORDS * 4 - tx_off);
++    reply.rx_bytes = MIN(reply.rx_bytes, ESP32_SPI_BUF_WORDS * 4 - reply.rx_off);
++    if (reply.rx_bytes) {
++        esp_sim_bridge_begin(b);
++    }
++    esp32_spi_sim_prefix(s, &tx);
++    reply.rx_start = tx.total + (full_duplex ? 0 : tx_bytes);
++    data_bytes = full_duplex ? MAX(tx_bytes, reply.rx_bytes) : tx_bytes + reply.rx_bytes;
++    for (unsigned i = 0; i < data_bytes; i++) {
++        esp32_spi_sim_push(&tx, i < tx_bytes ? esp32_spi_buf_byte(s, tx_off + i) : 0xff);
++    }
++    esp32_spi_sim_flush(&tx);
++    esp_sim_bridge_send(b, ESP_SIM_MSG_SPI, s->sim_index,
++                        ESP_SIM_SPI_OP_EXEC | (reply.rx_bytes ? ESP_SIM_SPI_REPLY : 0), 0, tx.total);
++    if (reply.rx_bytes) {
++        esp_sim_bridge_call(b, esp32_spi_sim_reply, &reply);
++    }
++}
++
+ static void esp32_spi_do_command(Esp32SpiState* s, uint32_t cmd_reg)
+ {
++    EspSimBridge *b = s->sim_index ? esp_sim_bridge_get() : NULL;
++
+     Esp32SpiTransaction t = {
+         .cmd_bytes = 1
+     };
+@@ -297,6 +445,10 @@ static void esp32_spi_do_command(Esp32SpiState* s, uint32_t cmd_reg)
+         break;
+ 
+     case R_SPI_CMD_USR_MASK:
++        if (b) {
++            esp32_spi_do_sim_usr(s, b);
++            return;
++        }
+         maybe_encrypt_data(s);
+         if (FIELD_EX32(s->user_reg, SPI_USER, COMMAND) || FIELD_EX32(s->user2_reg, SPI_USER2, COMMAND_BITLEN)) {
+             t.cmd = FIELD_EX32(s->user2_reg, SPI_USER2, COMMAND_VALUE);
+diff --git a/hw/xtensa/esp32.c b/hw/xtensa/esp32.c
+index c3cf32e..9d27451 100644
+--- a/hw/xtensa/esp32.c
++++ b/hw/xtensa/esp32.c
+@@ -10,6 +10,7 @@
+ 
+ #include "qemu/osdep.h"
+ #include "qemu/log.h"
++#include "hw/gpio/esp_sim_bridge.h"
+ #include "hw/qdev-clock.h"
+ #include "qemu/error-report.h"
+ #include "qemu/units.h"
+@@ -186,6 +187,8 @@ static void esp32_soc_reset(DeviceState *dev)
+             device_cold_reset(DEVICE(&s->i2c[i]));
+         }
+         device_cold_reset(DEVICE(&s->twai));
++        device_cold_reset(DEVICE(&s->sens));
++        device_cold_reset(DEVICE(&s->rmt));
+         device_cold_reset(DEVICE(&s->efuse));
+         if (s->eth) {
+             device_cold_reset(s->eth);
+@@ -407,6 +410,13 @@ static void esp32_soc_realize(DeviceState *dev, Error **errp)
+     qdev_realize(DEVICE(&s->ledc), &s->periph_bus, &error_fatal);
+     esp32_soc_add_periph_device(sys_mem, &s->ledc, DR_REG_LEDC_BASE);
+ 
++    qdev_realize(DEVICE(&s->sens), &s->periph_bus, &error_fatal);
++    esp32_soc_add_periph_device(sys_mem, &s->sens, DR_REG_SENS_BASE);
++
++    qdev_realize(DEVICE(&s->rmt), &s->periph_bus, &error_fatal);
++    esp32_soc_add_periph_device(sys_mem, &s->rmt, DR_REG_RMT_BASE);
++    sysbus_connect_irq(SYS_BUS_DEVICE(&s->rmt), 0, qdev_get_gpio_in(intmatrix_dev, ETS_RMT_INTR_SOURCE));
++
+     qdev_realize(DEVICE(&s->rtc_cntl), &s->rtc_bus, &error_fatal);
+     esp32_soc_add_periph_device(sys_mem, &s->rtc_cntl, DR_REG_RTCCNTL_BASE);
+ 
+@@ -423,6 +433,23 @@ static void esp32_soc_realize(DeviceState *dev, Error **errp)
+ 
+     qdev_realize(DEVICE(&s->gpio), &s->periph_bus, &error_fatal);
+     esp32_soc_add_periph_device(sys_mem, &s->gpio, DR_REG_GPIO_BASE);
++    /* Arduino Simulasyon firmware mailbox (unused address range) */
++    esp_sim_bridge_map_mbox(sys_mem, 0x3ff7e000);
++    {
++        /* IO_MUX and the RTC_IO pull registers live in the GPIO model (sim bridge) */
++        const struct { int index; hwaddr base; } gpio_windows[] = {
++            { 1, DR_REG_IO_MUX_BASE }, { 2, DR_REG_RTCIO_BASE + ESP32_RTCIO_PULL_OFFSET },
++        };
++        for (int i = 0; i < ARRAY_SIZE(gpio_windows); i++) {
++            MemoryRegion *mr = sysbus_mmio_get_region(SYS_BUS_DEVICE(&s->gpio), gpio_windows[i].index);
++            MemoryRegion *alias = g_new(MemoryRegion, 1);
++            memory_region_add_subregion_overlap(sys_mem, gpio_windows[i].base, mr, 1);
++            memory_region_init_alias(alias, OBJECT(&s->gpio), "esp32.gpio-apb", mr, 0, memory_region_size(mr));
++            memory_region_add_subregion_overlap(sys_mem, gpio_windows[i].base - DR_REG_DPORT_APB_BASE + APB_REG_BASE,
++                                                alias, 1);
++        }
++        sysbus_connect_irq(SYS_BUS_DEVICE(&s->gpio), 0, qdev_get_gpio_in(intmatrix_dev, ETS_GPIO_INTR_SOURCE));
++    }
+ 
+     for (int i = 0; i < ESP32_UART_COUNT; ++i) {
+         const hwaddr uart_base[] = {DR_REG_UART_BASE, DR_REG_UART1_BASE, DR_REG_UART2_BASE};
+@@ -527,7 +554,6 @@ static void esp32_soc_realize(DeviceState *dev, Error **errp)
+ 
+     esp32_soc_add_unimp_device(sys_mem, "esp32.analog", DR_REG_ANA_BASE, 0x1000);
+     esp32_soc_add_unimp_device(sys_mem, "esp32.rtcio", DR_REG_RTCIO_BASE, 0x400);
+-    esp32_soc_add_unimp_device(sys_mem, "esp32.rtcio", DR_REG_SENS_BASE, 0x400);
+     esp32_soc_add_unimp_device(sys_mem, "esp32.iomux", DR_REG_IO_MUX_BASE, 0x2000);
+     esp32_soc_add_unimp_device(sys_mem, "esp32.hinf", DR_REG_HINF_BASE, 0x1000);
+     esp32_soc_add_unimp_device(sys_mem, "esp32.slc", DR_REG_SLC_BASE, 0x1000);
+@@ -535,7 +561,6 @@ static void esp32_soc_realize(DeviceState *dev, Error **errp)
+     esp32_soc_add_unimp_device(sys_mem, "esp32.apbctrl", DR_REG_APB_CTRL_BASE, 0x1000);
+     esp32_soc_add_unimp_device(sys_mem, "esp32.i2s0", DR_REG_I2S_BASE, 0x1000);
+     esp32_soc_add_unimp_device(sys_mem, "esp32.i2s1", DR_REG_I2S1_BASE, 0x1000);
+-    esp32_soc_add_unimp_device(sys_mem, "esp32.rmt", DR_REG_RMT_BASE, 0x1000);
+     esp32_soc_add_unimp_device(sys_mem, "esp32.pcnt", DR_REG_PCNT_BASE, 0x1000);
+ 
+     /* Emulation of a fake register used to mark that the chip is run via QEMU */
+@@ -605,6 +630,8 @@ static void esp32_soc_init(Object *obj)
+     for (int i = 0; i < ESP32_UART_COUNT; ++i) {
+         snprintf(name, sizeof(name), "uart%d", i);
+         object_initialize_child(obj, name, &s->uart[i], TYPE_ESP32_UART);
++        /* UART1/2 without a chardev talk to the simulator's pins; UART0 is the serial monitor */
++        s->uart[i].sim_index = i;
+     }
+ 
+     object_property_add_alias(obj, "serial0", OBJECT(&s->uart[0]), "chardev");
+@@ -634,11 +661,14 @@ static void esp32_soc_init(Object *obj)
+     for (int i = 0; i < ESP32_SPI_COUNT; ++i) {
+         snprintf(name, sizeof(name), "spi%d", i);
+         object_initialize_child(obj, name, &s->spi[i], TYPE_ESP32_SPI);
++        /* SPI2 (HSPI) and SPI3 (VSPI) are the user hosts; SPI0/1 serve the flash */
++        s->spi[i].sim_index = i >= 2 ? i : 0;
+     }
+ 
+     for (int i = 0; i < ESP32_I2C_COUNT; ++i) {
+         snprintf(name, sizeof(name), "i2c%d", i);
+         object_initialize_child(obj, name, &s->i2c[i], TYPE_ESP32_I2C);
++        s->i2c[i].sim_index = i;
+     }
+ 
+     object_initialize_child(obj, "twai", &s->twai, TYPE_ESP32_TWAI);
+@@ -651,6 +681,10 @@ static void esp32_soc_init(Object *obj)
+ 
+     object_initialize_child(obj, "ledc", &s->ledc, TYPE_ESP32_LEDC);
+ 
++    object_initialize_child(obj, "sens", &s->sens, TYPE_ESP32_SENS);
++
++    object_initialize_child(obj, "rmt", &s->rmt, TYPE_ESP32_RMT);
++
+     object_initialize_child(obj, "rsa", &s->rsa, TYPE_ESP32_RSA);
+ 
+     object_initialize_child(obj, "efuse", &s->efuse, TYPE_ESP32_EFUSE);
+diff --git a/include/hw/char/esp32_uart.h b/include/hw/char/esp32_uart.h
+index 958c100..1d44af4 100644
+--- a/include/hw/char/esp32_uart.h
++++ b/include/hw/char/esp32_uart.h
+@@ -59,7 +59,13 @@ REG32(UART_RXD_CNT, 0x30)
+ 
+ /* TODO: implement */
+ REG32(UART_CONF0, 0x20)
++    FIELD(UART_CONF0, PARITY, 0, 1)
++    FIELD(UART_CONF0, PARITY_EN, 1, 1)
++    FIELD(UART_CONF0, STOP_BIT_NUM, 4, 2)
+     FIELD(UART_CONF0, RXFIFO_RST, 17, 1)
++    FIELD(UART_CONF0, RXD_INV, 19, 1)
++    FIELD(UART_CONF0, TXD_INV, 22, 1)
++    FIELD(UART_CONF0, TICK_REF_ALWAYS_ON, 27, 1)
+ REG32(UART_CONF1, 0x24)
+     FIELD(UART_CONF1, TOUT_EN, 31, 1)
+     FIELD(UART_CONF1, TOUT_THRD, 24, 7)
+@@ -117,6 +123,14 @@ typedef struct ESPUARTState {
+     /* Threshold, in bytes, for a full RX FIFO and an empty TX FIFO respectively */
+     uint32_t tx_empty_threshold;
+     uint32_t rx_full_threshold;
++
++    /* UART reported to the Arduino Simulasyon bridge when it has no chardev, 0: none */
++    uint8_t sim_index;
++    bool sim_bridged;
++    uint32_t sim_baud;      /* last baud rate reported, 0: none yet */
++    uint32_t sim_format;    /* last ESP_SIM_UART_FORMAT flags reported */
++    /* Running while a TX byte is on the simulated wire */
++    QEMUTimer sim_tx_timer;
+ } ESP32UARTState;
+ 
+ typedef struct ESPUARTClass {
+diff --git a/include/hw/gpio/esp32_gpio.h b/include/hw/gpio/esp32_gpio.h
+index 39d8733..4ffc67f 100644
+--- a/include/hw/gpio/esp32_gpio.h
++++ b/include/hw/gpio/esp32_gpio.h
+@@ -3,6 +3,7 @@
+ #include "hw/sysbus.h"
+ #include "hw/hw.h"
+ #include "hw/registerfields.h"
++#include "hw/gpio/esp_sim_bridge.h"
+ 
+ #define TYPE_ESP32_GPIO "esp32.gpio"
+ #define ESP32_GPIO(obj)             OBJECT_CHECK(Esp32GpioState, (obj), TYPE_ESP32_GPIO)
+@@ -14,25 +15,60 @@ REG32(GPIO_STRAP, 0x0038)
+ #define ESP32_STRAP_MODE_FLASH_BOOT 0x12
+ #define ESP32_STRAP_MODE_UART_BOOT  0x0f
+ 
+-#define ESP_GPIO_MAX_PINS 40
++#define ESP_GPIO_MAX_PINS 64
++#define ESP_GPIO_IN_SIGNALS 256
+ 
+ /* IO_MUX register bit definitions */
+ #define ESP_IOMUX_FUN_PD_BIT    7
+ #define ESP_IOMUX_FUN_PU_BIT    8
++#define ESP_IOMUX_MCU_SEL_SHIFT 12
++
++/* GPIO_PINn_REG fields */
++#define ESP_GPIO_PIN_PAD_DRIVER_BIT 2
++#define ESP_GPIO_PIN_INT_TYPE_SHIFT 7
++#define ESP_GPIO_PIN_INT_ENA_SHIFT  13
++
++/* Size of the ESP32 RTC_IO window holding the pad pull-up/down bits (at DR_REG_RTCIO_BASE + 0x80) */
++#define ESP32_RTCIO_PULL_OFFSET 0x80
++#define ESP32_RTCIO_PULL_SIZE   0x40
++
++/* IO_MUX function that connects a pad to a peripheral signal directly, bypassing the GPIO matrix */
++typedef struct Esp32IomuxSignal {
++    uint8_t pin;
++    uint8_t func;       /* MCU_SEL value */
++    uint16_t signal;    /* GPIO matrix signal number of the same peripheral line */
++    bool output;
++} Esp32IomuxSignal;
+ 
+ typedef struct Esp32GpioState {
+     SysBusDevice parent_obj;
+ 
+     MemoryRegion iomem;
+     MemoryRegion iomux;
++    MemoryRegion rtcio;
+     qemu_irq irq;
+     uint32_t strap_mode;
+     uint32_t strap_offset;
+ 
+-    /* GPIO output loopback state */
+-    uint32_t gpio_out;
+-    uint32_t gpio_enable;
+-    uint32_t gpio_pullup;   /* bitmask: pins with pull-up enabled */
++    /* Pin state, bit n = GPIOn */
++    uint64_t gpio_out;
++    uint64_t gpio_enable;
++    uint64_t gpio_pullup;   /* IO_MUX pull-up */
++    uint64_t gpio_pulldown; /* IO_MUX pull-down */
++    uint64_t rtc_pullup;    /* RTC_IO pull-up (ESP32 RTC-capable pads) */
++    uint64_t rtc_pulldown;
++    uint64_t ext_level;     /* net level reported by the simulator */
++    uint64_t ext_valid;     /* ext_level is current for these pins */
++    uint64_t levels;        /* pad levels seen by the last update */
++    uint64_t status;        /* GPIO_STATUS_REG / GPIO_STATUS1_REG */
++    uint8_t reported[ESP_GPIO_MAX_PINS];
++    uint16_t reported_sig[ESP_GPIO_MAX_PINS];   /* output signal of ESP_SIM_PIN_PERIPH pads */
++    uint32_t pin_regs[ESP_GPIO_MAX_PINS];
++    uint32_t out_sel[ESP_GPIO_MAX_PINS];  /* UINT32_MAX: never written */
++    uint32_t in_sel[ESP_GPIO_IN_SIGNALS]; /* GPIO_FUNCn_IN_SEL_CFG_REG */
++    uint32_t rtcio_regs[ESP32_RTCIO_PULL_SIZE / 4];
++
++    /* Register layout; an offset of 0 means "not modelled" */
+     uint32_t out_off;       /* GPIO_OUT_REG offset */
+     uint32_t out_w1ts_off;  /* GPIO_OUT_W1TS_REG offset */
+     uint32_t out_w1tc_off;  /* GPIO_OUT_W1TC_REG offset */
+@@ -40,10 +76,30 @@ typedef struct Esp32GpioState {
+     uint32_t enable_w1ts_off;
+     uint32_t enable_w1tc_off;
+     uint32_t in_off;        /* GPIO_IN_REG offset */
++    uint32_t out1_off, out1_w1ts_off, out1_w1tc_off;            /* GPIO32+ */
++    uint32_t enable1_off, enable1_w1ts_off, enable1_w1tc_off;
++    uint32_t in1_off;
++    uint32_t status_off, status_w1ts_off, status_w1tc_off;
++    uint32_t status1_off, status1_w1ts_off, status1_w1tc_off;
++    uint32_t pcpu_int_off, pcpu_int1_off, acpu_int_off, acpu_int1_off;
++    uint32_t pin_off;       /* GPIO_PIN0_REG */
++    uint32_t func_out_off;  /* GPIO_FUNC0_OUT_SEL_CFG_REG */
++    uint32_t func_in_off;   /* GPIO_FUNC0_IN_SEL_CFG_REG (ESP32 field layout) */
++    uint32_t out_sel_mask;
++    uint32_t out_sel_gpio;  /* SIG_GPIO_OUT_IDX */
++    uint32_t pcpu_int_ena;  /* bit within GPIO_PINn_INT_ENA routing to the PRO CPU */
++    uint32_t acpu_int_ena;  /* ... to the APP CPU */
++    int32_t iomux_gpio_func;        /* MCU_SEL value of the GPIO function, -1: not checked */
++    uint32_t iomux_first_off;       /* offset of the GPIO0 IO_MUX register (linear layout) */
++    const uint16_t *iomux_offsets;  /* per-pin IO_MUX offsets, NULL: linear layout */
++    const Esp32IomuxSignal *iomux_signals;
++    unsigned iomux_signal_count;
+ 
+     /* IO_MUX state */
+     uint32_t iomux_regs[ESP_GPIO_MAX_PINS];
+     uint32_t num_gpios;
++
++    EspSimBridge bridge;
+ } Esp32GpioState;
+ 
+ typedef struct Esp32GpioClass {
+diff --git a/include/hw/gpio/esp_sim_bridge.h b/include/hw/gpio/esp_sim_bridge.h
+new file mode 100644
+index 0000000..8a5edf4
+--- /dev/null
++++ b/include/hw/gpio/esp_sim_bridge.h
+@@ -0,0 +1,225 @@
++/*
++ * Arduino Simulasyon bridge for the ESP32 / ESP32-C3 peripheral models.
++ *
++ * Wire protocol (keep in sync with packages/mcu-esp32/src/bridge-protocol.ts):
++ * a byte stream of fixed 16-byte little-endian frames over a chardev
++ * (normally a TCP socket the simulator listens on):
++ *
++ *   offset 0  u8   type
++ *   offset 1  u8   pin      GPIO number (LEDC: channel, I2C: controller)
++ *   offset 2  u8   flags
++ *   offset 3  u8   extra    (0 unless noted)
++ *   offset 4  u32  arg
++ *   offset 8  u64  time     QEMU_CLOCK_VIRTUAL in ns
++ *
++ * QEMU -> simulator:
++ *   HELLO  arg = protocol version, pin = number of GPIOs
++ *   PIN    pad state of `pin` changed at `time`; flags = ESP_SIM_PIN_*;
++ *          with ESP_SIM_PIN_PERIPH, arg = GPIO matrix output signal of the pad
++ *   SYNC   every frame up to `time` has been sent (heartbeat every quantum)
++ *   LEDC   LEDC channel `pin` output changed: arg = period in ns (0: constant
++ *          level), bytes 2-3 = u16 high fraction (0 = low, 0xffff = high)
++ *   I2C    one step of an I2C transaction on controller `pin`;
++ *          flags = ESP_SIM_I2C_OP_* | ESP_SIM_I2C_ACK_CHECK,
++ *          extra = index of the command register, arg = byte (START: address
++ *          byte with the R/W bit, WRITE: data). EXEC closes a batch: QEMU
++ *          blocks until the simulator answers with I2C_DATA... I2C_DONE.
++ *   ADC    oneshot conversion on pad `pin`: flags = attenuation (0: 0 dB,
++ *          1: 2.5 dB, 2: 6 dB, 3: 11 dB), extra = ADC unit (1, 2),
++ *          arg = channel. QEMU blocks until ADC_DATA.
++ *   SPI    one step of a user transaction of SPI host `pin` (2: HSPI,
++ *          3: VSPI); flags = ESP_SIM_SPI_OP_*. DATA: extra = 1..4 MOSI bytes
++ *          in arg, first byte in the low byte. EXEC: arg = number of bytes
++ *          sent; with ESP_SIM_SPI_REPLY QEMU blocks until SPI_DATA...
++ *          SPI_DONE, otherwise (nothing to read back) it runs on.
++ *   IN_ROUTE  the GPIO matrix routes pad `pin` to peripheral input signal
++ *          `arg` (pin = 0xff: no pad, e.g. a constant level); flags =
++ *          ESP_SIM_PIN_INVERT when the signal is inverted. Pads switched to a
++ *          UART function in the IO_MUX count as routed too (ESP32 GPIO16/17)
++ *   UART   UART `pin` (1, 2) without a chardev: arg = baud rate; with
++ *          ESP_SIM_UART_TX, extra = byte whose start bit begins at `time`
++ *          (QEMU paces the frames at the baud rate), otherwise only the
++ *          line settings changed. Every UART frame carries the line format
++ *          in `flags`: ESP_SIM_UART_PARITY(_ODD), ESP_SIM_UART_STOP2,
++ *          ESP_SIM_UART_RX_INV, ESP_SIM_UART_TX_INV (8 data bits)
++ *   RMT    one step of a transmission of RMT channel `pin`; flags =
++ *          ESP_SIM_RMT_OP_* | ESP_SIM_RMT_LAST. DATA: arg = one RMT RAM word
++ *          (bits 0-14 duration0 in ticks, 15 level0, 16-30 duration1,
++ *          31 level1; a duration of 0 ends the transmission). SEND: the words
++ *          since the previous SEND form one chunk, sent when the transmitter
++ *          reaches it; it follows the previous chunk without a gap, the first
++ *          one starts at `time`. arg = tick length in ps, extra = idle level;
++ *          with ESP_SIM_RMT_LAST the pad returns to the idle level after it
++ *   MBOX   request from the firmware mailbox: DATA frames (extra = 1..4
++ *          bytes in arg) then CALL (pin = operation, arg = length). QEMU
++ *          blocks until MBOX_DONE
++ * Simulator -> QEMU:
++ *   INPUT     level of the net on `pin`; flags = ESP_SIM_IN_*; `time` is the
++ *             simulator time mapped to QEMU time (informative: QEMU applies
++ *             the level on receipt)
++ *   GRANT     QEMU may run until `time`; at the first quantum boundary past
++ *             it the VM pauses until a later grant arrives
++ *   I2C_DATA  one byte read from the target (arg), in order
++ *   I2C_DONE  end of the answer; flags = ESP_SIM_I2C_NACK when a step with
++ *             ACK check was not acknowledged, extra = its command index
++ *   HOLD      flags = 1: the user paused the simulation; grants no longer
++ *             restart a throttled VM until a HOLD with flags = 0
++ *   ADC_DATA  12-bit conversion result (arg) of the pending ADC request
++ *   SPI_DATA  extra = 1..4 MISO bytes in arg (first byte in the low byte),
++ *             one per byte sent, in order
++ *   SPI_DONE  end of the answer to an SPI EXEC with ESP_SIM_SPI_REPLY
++ *   UART_RX   byte (arg) received on the RX pad of UART `pin`; applied on
++ *             receipt like INPUT
++ *   MBOX_DATA  extra = 1..4 answer bytes in arg, in order
++ *   MBOX_DONE  end of the answer, arg = status
++ *   MBOX_NOTIFY  arg = bits OR-ed into the mailbox PENDING register (on receipt)
++ *
++ * Frames are buffered and flushed with every SYNC (and before a blocking
++ * request waits), so the simulator never sees a frame newer than the last
++ * SYNC or blocking request it received.
++ */
++#pragma once
++
++#include "exec/hwaddr.h"
++#include "chardev/char-fe.h"
++#include "qemu/timer.h"
++#include "sysemu/runstate.h"
++
++#define ESP_SIM_BRIDGE_VERSION  6
++#define ESP_SIM_FRAME_SIZE      16
++#define ESP_SIM_UART_COUNT      3
++
++enum {
++    ESP_SIM_MSG_HELLO    = 0x01,
++    ESP_SIM_MSG_PIN      = 0x02,
++    ESP_SIM_MSG_SYNC     = 0x03,
++    ESP_SIM_MSG_LEDC     = 0x04,
++    ESP_SIM_MSG_I2C      = 0x05,
++    ESP_SIM_MSG_ADC      = 0x06,
++    ESP_SIM_MSG_SPI      = 0x07,
++    ESP_SIM_MSG_IN_ROUTE = 0x08,
++    ESP_SIM_MSG_UART     = 0x09,
++    ESP_SIM_MSG_RMT      = 0x0a,
++    ESP_SIM_MSG_MBOX     = 0x0b,
++    ESP_SIM_MSG_INPUT    = 0x81,
++    ESP_SIM_MSG_GRANT    = 0x82,
++    ESP_SIM_MSG_I2C_DATA = 0x83,
++    ESP_SIM_MSG_I2C_DONE = 0x84,
++    ESP_SIM_MSG_HOLD     = 0x85,
++    ESP_SIM_MSG_ADC_DATA = 0x86,
++    ESP_SIM_MSG_SPI_DATA = 0x87,
++    ESP_SIM_MSG_SPI_DONE = 0x88,
++    ESP_SIM_MSG_UART_RX  = 0x89,
++    ESP_SIM_MSG_MBOX_DATA   = 0x8a,
++    ESP_SIM_MSG_MBOX_DONE   = 0x8b,
++    ESP_SIM_MSG_MBOX_NOTIFY = 0x8c,
++};
++
++/* PIN flags */
++#define ESP_SIM_PIN_LEVEL       (1u << 0)   /* output register bit */
++#define ESP_SIM_PIN_OUTPUT      (1u << 1)   /* GPIO output enabled */
++#define ESP_SIM_PIN_PULLUP      (1u << 2)
++#define ESP_SIM_PIN_PULLDOWN    (1u << 3)
++#define ESP_SIM_PIN_OPEN_DRAIN  (1u << 4)
++#define ESP_SIM_PIN_PERIPH      (1u << 5)   /* output driven by a peripheral signal (arg) */
++#define ESP_SIM_PIN_INVERT      (1u << 6)   /* that signal is inverted */
++
++/* INPUT flags */
++#define ESP_SIM_IN_LEVEL        (1u << 0)
++#define ESP_SIM_IN_REPLY        (1u << 1)   /* answer to a PIN frame: level is current */
++
++/* I2C flags */
++enum {
++    ESP_SIM_I2C_OP_START = 1,
++    ESP_SIM_I2C_OP_WRITE = 2,
++    ESP_SIM_I2C_OP_READ  = 3,
++    ESP_SIM_I2C_OP_STOP  = 4,
++    ESP_SIM_I2C_OP_EXEC  = 5,
++};
++#define ESP_SIM_I2C_ACK_CHECK   (1u << 7)
++#define ESP_SIM_I2C_NACK        (1u << 0)   /* I2C_DONE */
++
++/* SPI flags */
++enum {
++    ESP_SIM_SPI_OP_DATA = 1,
++    ESP_SIM_SPI_OP_EXEC = 2,
++};
++#define ESP_SIM_SPI_REPLY       (1u << 7)   /* EXEC: QEMU waits for the MISO bytes */
++#define ESP_SIM_IN_ROUTE_NONE   0xff
++
++/* UART flags */
++#define ESP_SIM_UART_TX         (1u << 0)
++#define ESP_SIM_UART_PARITY     (1u << 1)   /* parity bit after the data bits */
++#define ESP_SIM_UART_PARITY_ODD (1u << 2)
++#define ESP_SIM_UART_STOP2      (1u << 3)   /* 2 stop bits (1.5 rounds up) */
++#define ESP_SIM_UART_RX_INV     (1u << 4)   /* RXD_INV: idle low on the pad */
++#define ESP_SIM_UART_TX_INV     (1u << 5)
++#define ESP_SIM_UART_FORMAT     0x3e
++
++/* RMT flags */
++enum {
++    ESP_SIM_RMT_OP_DATA = 1,
++    ESP_SIM_RMT_OP_SEND = 2,
++};
++#define ESP_SIM_RMT_LAST        (1u << 7)
++
++/* MBOX flags */
++enum {
++    ESP_SIM_MBOX_OP_DATA = 1,
++    ESP_SIM_MBOX_OP_CALL = 2,
++};
++
++typedef void EspSimInputHandler(void *opaque, unsigned pin, bool level, bool reply);
++typedef void EspSimByteHandler(void *opaque, uint8_t byte);
++/* Gets every answer frame of a call; returns true once the answer is complete. */
++typedef bool EspSimReplyHandler(void *opaque, const uint8_t *frame);
++
++typedef struct EspSimBridge {
++    CharBackend chr;
++    uint64_t quantum_ns;
++    /* private */
++    QEMUTimer *timer;
++    QEMUBH *restart_bh;
++    GByteArray *tx;
++    uint8_t rx[ESP_SIM_FRAME_SIZE];
++    unsigned rx_len;
++    int64_t grant_ns;
++    bool throttled;
++    bool held;
++    bool closed;
++    bool batching;
++    unsigned batch_start;
++    EspSimInputHandler *on_input;
++    void *opaque;
++    EspSimReplyHandler *reply;
++    void *reply_opaque;
++    bool reply_done;
++    EspSimByteHandler *uart_rx[ESP_SIM_UART_COUNT];
++    void *uart_rx_opaque[ESP_SIM_UART_COUNT];
++    uint32_t mbox_pending;
++} EspSimBridge;
++
++/* Starts the bridge if a chardev was given; returns false otherwise. */
++bool esp_sim_bridge_realize(EspSimBridge *b, unsigned gpio_count,
++                            EspSimInputHandler *on_input, void *opaque);
++void esp_sim_bridge_pin(EspSimBridge *b, unsigned pin, uint8_t flags, uint32_t signal);
++/* The machine's running bridge (other peripherals report through it), or NULL. */
++EspSimBridge *esp_sim_bridge_get(void);
++/* Delivers the UART_RX bytes of UART `uart` to `handler`. */
++void esp_sim_bridge_on_uart_rx(EspSimBridge *b, unsigned uart,
++                               EspSimByteHandler *handler, void *opaque);
++void esp_sim_bridge_send(EspSimBridge *b, uint8_t type, uint8_t pin,
++                         uint8_t flags, uint8_t extra, uint32_t arg);
++/* Starts a blocking request: its frames stay buffered until esp_sim_bridge_call. */
++void esp_sim_bridge_begin(EspSimBridge *b);
++/*
++ * Flushes the frames sent so far and blocks the calling vCPU until `handler`
++ * reports a complete answer. Virtual time stands still meanwhile, so the
++ * simulator answers at exactly the time of the request. Returns false if the
++ * simulator is gone or does not answer within CALL_TIMEOUT_US; if nothing was
++ * sent, the batch is dropped.
++ */
++bool esp_sim_bridge_call(EspSimBridge *b, EspSimReplyHandler *handler, void *opaque);
++
++/* Maps the firmware mailbox (see esp_sim_bridge.c) at `base`. */
++void esp_sim_bridge_map_mbox(MemoryRegion *sys_mem, hwaddr base);
+diff --git a/include/hw/i2c/esp32_i2c.h b/include/hw/i2c/esp32_i2c.h
+index b17dc75..148eac7 100644
+--- a/include/hw/i2c/esp32_i2c.h
++++ b/include/hw/i2c/esp32_i2c.h
+@@ -38,6 +38,7 @@ typedef struct Esp32I2CState {
+     uint32_t stop_hold_reg;
+     uint32_t stop_setup_reg;
+     uint32_t cmd_reg[ESP32_I2C_CMD_COUNT];
++    uint8_t sim_index;      /* controller number reported to the Arduino Simulasyon bridge */
+ } Esp32I2CState;
+ 
+ 
+diff --git a/include/hw/misc/esp32_ledc.h b/include/hw/misc/esp32_ledc.h
+index 818b984..8480e90 100644
+--- a/include/hw/misc/esp32_ledc.h
++++ b/include/hw/misc/esp32_ledc.h
+@@ -17,6 +17,12 @@ typedef struct Esp32LEDCState {
+     uint32_t timer_conf_reg[ESP32_LEDC_TIMER_CNT];
+     uint32_t channel_conf0_reg[ESP32_LEDC_CHANNEL_CNT];
+     LEDState led[ESP32_LEDC_CHANNEL_CNT];
++    /* Arduino Simulasyon bridge: raw duty registers, LEDC_CONF and the last reported output */
++    uint32_t duty_reg[ESP32_LEDC_CHANNEL_CNT];
++    uint32_t conf_reg;
++    uint32_t sim_period[ESP32_LEDC_CHANNEL_CNT];
++    uint16_t sim_duty[ESP32_LEDC_CHANNEL_CNT];
++    bool sim_reported[ESP32_LEDC_CHANNEL_CNT];
+ } Esp32LEDCState;
+ 
+ REG32(LEDC_CONF_REG, 0x190)
+diff --git a/include/hw/misc/esp32_rmt.h b/include/hw/misc/esp32_rmt.h
+new file mode 100644
+index 0000000..9ef347b
+--- /dev/null
++++ b/include/hw/misc/esp32_rmt.h
+@@ -0,0 +1,47 @@
++#pragma once
++
++#include "hw/sysbus.h"
++#include "qemu/timer.h"
++
++#define TYPE_ESP32_RMT "esp32.rmt"
++#define ESP32_RMT(obj) OBJECT_CHECK(Esp32RmtState, (obj), TYPE_ESP32_RMT)
++
++#define ESP32_RMT_CHANNELS      8
++#define ESP32_RMT_REGS_SIZE     0x100
++#define ESP32_RMT_RAM_OFFSET    0x800
++#define ESP32_RMT_RAM_WORDS     512
++#define ESP32_RMT_BLOCK_WORDS   64
++#define ESP32_RMT_IO_SIZE       0x1000
++
++typedef struct Esp32RmtState Esp32RmtState;
++
++typedef struct Esp32RmtChannel {
++    Esp32RmtState *rmt;
++    unsigned index;
++    QEMUTimer timer;        /* end of the chunk on the wire */
++    bool active;
++    bool last;              /* the chunk on the wire ends the transmission */
++    unsigned pos;           /* next RAM word to send, relative to the channel's block */
++    int64_t start_ns;
++    uint64_t elapsed_ps;    /* wire time of the chunks read so far */
++    int64_t wait_ns;        /* time spent waiting for the driver to refill */
++    bool refill_pending;    /* the next chunk's words were handed to the driver to refill */
++} Esp32RmtChannel;
++
++/*
++ * RMT of the ESP32, transmit side only: the symbols in RMT RAM are sent to
++ * the Arduino Simulasyon bridge chunk by chunk (each chunk when the
++ * transmitter reaches it, so wrap-mode refills work) and TX_THR_EVENT /
++ * TX_END fire after the symbols' real duration. Not modelled: receive,
++ * carrier modulation, loop mode, FIFO (non-RAM) access.
++ */
++struct Esp32RmtState {
++    SysBusDevice parent_obj;
++
++    MemoryRegion iomem;
++    qemu_irq irq;
++    uint32_t regs[ESP32_RMT_REGS_SIZE / 4];
++    uint32_t ram[ESP32_RMT_RAM_WORDS];
++    bool written[ESP32_RMT_RAM_WORDS];  /* stored since its refill was requested */
++    Esp32RmtChannel ch[ESP32_RMT_CHANNELS];
++};
+diff --git a/include/hw/misc/esp32_sens.h b/include/hw/misc/esp32_sens.h
+new file mode 100644
+index 0000000..f5e58c0
+--- /dev/null
++++ b/include/hw/misc/esp32_sens.h
+@@ -0,0 +1,20 @@
++#pragma once
++
++#include "hw/sysbus.h"
++
++#define TYPE_ESP32_SENS "esp32.sens"
++#define ESP32_SENS(obj) OBJECT_CHECK(Esp32SensState, (obj), TYPE_ESP32_SENS)
++
++#define ESP32_SENS_REGS_SIZE 0x400
++
++/*
++ * SENS block of the ESP32 (SAR ADC registers). Only the RTC-controller
++ * oneshot conversion is modelled: it reads the pad voltage from the
++ * Arduino Simulasyon bridge.
++ */
++typedef struct Esp32SensState {
++    SysBusDevice parent_obj;
++
++    MemoryRegion iomem;
++    uint32_t regs[ESP32_SENS_REGS_SIZE / 4];
++} Esp32SensState;
+diff --git a/include/hw/ssi/esp32_spi.h b/include/hw/ssi/esp32_spi.h
+index ead97f8..ee66a0c 100644
+--- a/include/hw/ssi/esp32_spi.h
++++ b/include/hw/ssi/esp32_spi.h
+@@ -31,6 +31,7 @@ typedef struct Esp32SpiState {
+     uint32_t miso_dlen_reg;
+     uint32_t pin_reg;
+     uint32_t data_reg[ESP32_SPI_BUF_WORDS];
++    uint8_t sim_index;      /* SPI host reported to the Arduino Simulasyon bridge, 0: none */
+ } Esp32SpiState;
+ 
+ 
+@@ -54,6 +55,8 @@ REG32(SPI_CMD, 0x00)
+ 
+ REG32(SPI_ADDR, 0x04)
+ REG32(SPI_CTRL, 0x08)
++    FIELD(SPI_CTRL, WR_BIT_ORDER, 26, 1)
++    FIELD(SPI_CTRL, RD_BIT_ORDER, 25, 1)
+     FIELD(SPI_CTRL, FREAD_QIO, 24, 1)
+     FIELD(SPI_CTRL, FREAD_DIO, 23, 1)
+ REG32(SPI_STATUS, 0x10)
+@@ -67,6 +70,8 @@ REG32(SPI_USER, 0x1C)
+     FIELD(SPI_USER, DUMMY, 29, 1)
+     FIELD(SPI_USER, MISO, 28, 1)
+     FIELD(SPI_USER, MOSI, 27, 1)
++    FIELD(SPI_USER, MOSI_HIGHPART, 25, 1)
++    FIELD(SPI_USER, MISO_HIGHPART, 24, 1)
+     FIELD(SPI_USER, SIO, 16, 1)
+     FIELD(SPI_USER, DOUTDIN, 0, 1)
+ 
+diff --git a/include/hw/xtensa/esp32.h b/include/hw/xtensa/esp32.h
+index 2493bd6..6db6276 100644
+--- a/include/hw/xtensa/esp32.h
++++ b/include/hw/xtensa/esp32.h
+@@ -12,6 +12,8 @@
+ #include "hw/misc/esp32_sha.h"
+ #include "hw/misc/esp32_aes.h"
+ #include "hw/misc/esp32_ledc.h"
++#include "hw/misc/esp32_sens.h"
++#include "hw/misc/esp32_rmt.h"
+ #include "hw/misc/esp32_rsa.h"
+ #include "hw/timer/esp32_frc_timer.h"
+ #include "hw/timer/esp32_timg.h"
+@@ -49,6 +51,8 @@ typedef struct Esp32SocState {
+     Esp32AesState aes;
+     Esp32RsaState rsa;
+     Esp32LEDCState ledc;
++    Esp32SensState sens;
++    Esp32RmtState rmt;
+     Esp32EfuseState efuse;
+     Esp32FlashEncryptionState flash_enc;
+     ESPRgbState rgb;

@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "master",
+      "type": "esp32-devkit",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "slave",
+      "type": "esp32-devkit",
+      "x": 400,
+      "y": 0
+    }
+  ],
+  "wires": [],
+  "sketches": {}
+}

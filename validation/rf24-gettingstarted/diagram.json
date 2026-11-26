@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "tx",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "radio1",
+      "type": "nrf24l01",
+      "x": 320,
+      "y": 0
+    },
+    {
+      "id": "rx",
+      "type": "arduino-uno",
+      "x": 760,
+      "y": 0
+    },
+    {
+      "id": "radio2",
+      "type": "nrf24l01",
+      "x": 1080,
+      "y": 0
+    }
+  ],
+  "wires": [
+    {
+      "from": "tx.7",
+      "to": "radio1.CE"
+    },
+    {
+      "from": "tx.8",
+      "to": "radio1.CSN"
+    },
+    {
+      "from": "tx.11",
+      "to": "radio1.MOSI"
+    },
+    {
+      "from": "tx.12",
+      "to": "radio1.MISO"
+    },
+    {
+      "from": "tx.13",
+      "to": "radio1.SCK"
+    },
+    {
+      "from": "tx.3.3V",
+      "to": "radio1.VCC"
+    },
+    {
+      "from": "tx.GND.2",
+      "to": "radio1.GND"
+    },
+    {
+      "from": "rx.7",
+      "to": "radio2.CE"
+    },
+    {
+      "from": "rx.8",
+      "to": "radio2.CSN"
+    },
+    {
+      "from": "rx.11",
+      "to": "radio2.MOSI"
+    },
+    {
+      "from": "rx.12",
+      "to": "radio2.MISO"
+    },
+    {
+      "from": "rx.13",
+      "to": "radio2.SCK"
+    },
+    {
+      "from": "rx.3.3V",
+      "to": "radio2.VCC"
+    },
+    {
+      "from": "rx.GND.2",
+      "to": "radio2.GND"
+    }
+  ],
+  "sketches": {}
+}

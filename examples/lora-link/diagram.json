@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "parts": [
+    { "id": "tx", "type": "arduino-uno", "x": 0, "y": 0 },
+    { "id": "lora1", "type": "sx1276", "x": 380, "y": 40 },
+    { "id": "rx", "type": "arduino-uno", "x": 860, "y": 0 },
+    { "id": "lora2", "type": "sx1276", "x": 1240, "y": 40 }
+  ],
+  "wires": [
+    { "from": "tx.10", "to": "lora1.NSS", "color": "#2d7dff" },
+    { "from": "tx.9", "to": "lora1.RST", "color": "#ff9f1a" },
+    { "from": "tx.2", "to": "lora1.DIO0", "color": "#2ecc71" },
+    { "from": "tx.11", "to": "lora1.MOSI", "color": "#a55eea" },
+    { "from": "tx.12", "to": "lora1.MISO", "color": "#00cec9" },
+    { "from": "tx.13", "to": "lora1.SCK", "color": "#fd79a8" },
+    { "from": "tx.3.3V", "to": "lora1.3.3V", "color": "#d63031" },
+    { "from": "tx.GND.2", "to": "lora1.GND", "color": "#222222" },
+    { "from": "rx.10", "to": "lora2.NSS", "color": "#f1c40f" },
+    { "from": "rx.9", "to": "lora2.RST", "color": "#e84393" },
+    { "from": "rx.2", "to": "lora2.DIO0", "color": "#54a0ff" },
+    { "from": "rx.11", "to": "lora2.MOSI", "color": "#badc58" },
+    { "from": "rx.12", "to": "lora2.MISO", "color": "#ff7f50" },
+    { "from": "rx.13", "to": "lora2.SCK", "color": "#1abc9c" },
+    { "from": "rx.3.3V", "to": "lora2.3.3V", "color": "#d63031" },
+    { "from": "rx.GND.2", "to": "lora2.GND", "color": "#222222" }
+  ],
+  "sketches": {}
+}

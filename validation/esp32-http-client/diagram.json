@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "esp32",
+      "type": "esp32-devkit",
+      "x": 0,
+      "y": 0,
+      "props": {
+        "wifiNetworks": "SSID:PASSWORD",
+        "wifiRssi": -55,
+        "internet": true
+      }
+    }
+  ],
+  "wires": [],
+  "sketches": {}
+}

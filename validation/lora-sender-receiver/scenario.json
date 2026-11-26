@@ -1,0 +1,17 @@
+{
+  "title": "LoRa LoRaSender -> LoRaReceiver (iki kart)",
+  "source": {
+    "tx": "LoRa/examples/LoRaSender/LoRaSender.ino",
+    "rx": "LoRa/examples/LoRaReceiver/LoRaReceiver.ino"
+  },
+  "until": "6500ms",
+  "expect": [
+    "LoRa Sender",
+    "Sending packet: 0",
+    "Received packet 'hello 0'",
+    "Received packet 'hello 1'"
+  ],
+  "notExpect": [
+    "failed"
+  ]
+}

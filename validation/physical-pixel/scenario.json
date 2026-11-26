@@ -1,0 +1,30 @@
+{
+  "title": "PhysicalPixel: seri \"H\" LED yakar, \"L\" söndürür (500 ms)",
+  "source": "builtin:PhysicalPixel",
+  "until": "1500ms",
+  "expect": [],
+  "inputs": [
+    {
+      "at": "500ms",
+      "part": "uno",
+      "action": "serial",
+      "text": "H"
+    },
+    {
+      "at": "1000ms",
+      "part": "uno",
+      "action": "serial",
+      "text": "L"
+    }
+  ],
+  "pins": [
+    {
+      "part": "uno",
+      "pin": "13",
+      "check": "high-time",
+      "min": 495,
+      "max": 515,
+      "count": 1
+    }
+  ]
+}

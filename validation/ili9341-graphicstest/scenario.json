@@ -1,0 +1,10 @@
+{
+  "title": "Adafruit_ILI9341 graphicstest: tanı kayıtları seri porta",
+  "source": "Adafruit_ILI9341/examples/graphicstest/graphicstest.ino",
+  "until": "4s",
+  "expect": [
+    "ILI9341 Test!",
+    "Display Power Mode: 0x[0-9A-F]+",
+    "MADCTL Mode: 0x[0-9A-F]+"
+  ]
+}

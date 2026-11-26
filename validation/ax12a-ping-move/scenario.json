@@ -1,0 +1,22 @@
+{
+  "title": "AX-12A: ping, goal position, present position (AX12A kütüphanesi)",
+  "source": "builtin:Ax12Move",
+  "libraries": [
+    "AX-12A"
+  ],
+  "until": "4s",
+  "expect": [
+    "ping 0",
+    "pos 512",
+    "moved 300"
+  ],
+  "state": [
+    {
+      "part": "ax1",
+      "key": "position",
+      "kind": "number",
+      "min": 300,
+      "max": 301
+    }
+  ]
+}

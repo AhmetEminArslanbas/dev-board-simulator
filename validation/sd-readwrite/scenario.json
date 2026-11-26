@@ -1,0 +1,14 @@
+{
+  "title": "SD ReadWrite: test.txt yaz ve oku",
+  "source": "SD/examples/ReadWrite/ReadWrite.ino",
+  "until": "4s",
+  "expect": [
+    "initialization done\\.",
+    "test\\.txt:",
+    "testing 1, 2, 3\\."
+  ],
+  "notExpect": [
+    "initialization failed",
+    "error opening"
+  ]
+}

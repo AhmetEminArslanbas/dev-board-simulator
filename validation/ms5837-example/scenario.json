@@ -1,0 +1,16 @@
+{
+  "title": "BlueRobotics MS5837 örneği",
+  "source": "BlueRobotics_MS5837_Library/examples/MS5837_Example/MS5837_Example.ino",
+  "libraries": [
+    "BlueRobotics_MS5837_Library"
+  ],
+  "until": "5s",
+  "expect": [
+    "Pressure: 1013\\.\\d+ mbar",
+    "Temperature: 1[78]\\.\\d+ deg C",
+    "Depth: -?0\\.\\d+ m"
+  ],
+  "notExpect": [
+    "Init failed"
+  ]
+}

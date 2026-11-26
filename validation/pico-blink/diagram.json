@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "pico",
+      "type": "pi-pico",
+      "x": 0,
+      "y": 0
+    }
+  ],
+  "wires": [],
+  "sketches": {}
+}

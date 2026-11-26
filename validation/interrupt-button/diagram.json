@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "btn",
+      "type": "pushbutton",
+      "x": 1640,
+      "y": 0,
+      "props": {
+        "bounce": false
+      }
+    },
+    {
+      "id": "rundefined",
+      "type": "resistor",
+      "x": 1700,
+      "y": 0,
+      "props": {
+        "resistance": 220
+      }
+    },
+    {
+      "id": "ledundefined",
+      "type": "led",
+      "x": 1760,
+      "y": 0,
+      "props": {
+        "color": "red"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "btn.1.l",
+      "to": "uno.2"
+    },
+    {
+      "from": "btn.2.r",
+      "to": "uno.GND.2"
+    },
+    {
+      "from": "uno.13",
+      "to": "rundefined.1"
+    },
+    {
+      "from": "rundefined.2",
+      "to": "ledundefined.A"
+    },
+    {
+      "from": "ledundefined.C",
+      "to": "uno.GND.1"
+    }
+  ],
+  "sketches": {}
+}

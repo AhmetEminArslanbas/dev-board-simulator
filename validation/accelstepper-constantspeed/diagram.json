@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "mot",
+      "type": "stepper-28byj",
+      "x": 320,
+      "y": 0
+    }
+  ],
+  "wires": [
+    {
+      "from": "uno.2",
+      "to": "mot.IN1"
+    },
+    {
+      "from": "uno.3",
+      "to": "mot.IN2"
+    },
+    {
+      "from": "uno.4",
+      "to": "mot.IN3"
+    },
+    {
+      "from": "uno.5",
+      "to": "mot.IN4"
+    },
+    {
+      "from": "uno.5V",
+      "to": "mot.+"
+    },
+    {
+      "from": "uno.GND.1",
+      "to": "mot.-"
+    }
+  ],
+  "sketches": {}
+}

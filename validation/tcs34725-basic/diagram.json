@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "color",
+      "type": "tcs34725",
+      "x": 320,
+      "y": 0,
+      "props": {
+        "red": 200,
+        "green": 100,
+        "blue": 50,
+        "brightness": 10
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "uno.5V",
+      "to": "color.VIN"
+    },
+    {
+      "from": "uno.GND.1",
+      "to": "color.GND"
+    },
+    {
+      "from": "uno.A4",
+      "to": "color.SDA"
+    },
+    {
+      "from": "uno.A5",
+      "to": "color.SCL"
+    }
+  ],
+  "sketches": {}
+}

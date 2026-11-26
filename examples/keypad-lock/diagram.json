@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "keypad1",
+      "type": "membrane-keypad",
+      "x": -380,
+      "y": -60
+    },
+    {
+      "id": "lcd1",
+      "type": "lcd1602-i2c",
+      "x": 380,
+      "y": -20,
+      "props": {
+        "address": "0x27"
+      }
+    },
+    {
+      "id": "servo1",
+      "type": "servo",
+      "x": 390,
+      "y": 170
+    }
+  ],
+  "wires": [
+    {
+      "from": "uno.9",
+      "to": "keypad1.R1",
+      "color": "#2d7dff"
+    },
+    {
+      "from": "uno.8",
+      "to": "keypad1.R2",
+      "color": "#ff9f1a"
+    },
+    {
+      "from": "uno.7",
+      "to": "keypad1.R3",
+      "color": "#2ecc71"
+    },
+    {
+      "from": "uno.6",
+      "to": "keypad1.R4",
+      "color": "#a55eea"
+    },
+    {
+      "from": "uno.5",
+      "to": "keypad1.C1",
+      "color": "#00cec9"
+    },
+    {
+      "from": "uno.4",
+      "to": "keypad1.C2",
+      "color": "#fd79a8"
+    },
+    {
+      "from": "uno.3",
+      "to": "keypad1.C3",
+      "color": "#f1c40f"
+    },
+    {
+      "from": "uno.2",
+      "to": "keypad1.C4",
+      "color": "#e84393"
+    },
+    {
+      "from": "uno.GND.2",
+      "to": "lcd1.GND",
+      "color": "#222222"
+    },
+    {
+      "from": "uno.5V",
+      "to": "lcd1.VCC",
+      "color": "#d63031"
+    },
+    {
+      "from": "uno.A4",
+      "to": "lcd1.SDA",
+      "color": "#54a0ff"
+    },
+    {
+      "from": "uno.A5",
+      "to": "lcd1.SCL",
+      "color": "#badc58"
+    },
+    {
+      "from": "uno.10",
+      "to": "servo1.PWM",
+      "color": "#ff7f50"
+    },
+    {
+      "from": "uno.5V",
+      "to": "servo1.V+",
+      "color": "#d63031"
+    },
+    {
+      "from": "uno.GND.1",
+      "to": "servo1.GND",
+      "color": "#222222"
+    }
+  ],
+  "sketches": {}
+}

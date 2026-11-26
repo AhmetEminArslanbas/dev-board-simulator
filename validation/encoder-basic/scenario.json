@@ -1,0 +1,32 @@
+{
+  "title": "Encoder Basic: KY-040 üç çentik saat yönünde -> 12 sayım",
+  "source": "Encoder/examples/Basic/Basic.ino",
+  "until": "2s",
+  "expect": [
+    "Basic Encoder Test:",
+    "^12$"
+  ],
+  "inputs": [
+    {
+      "at": "500ms",
+      "part": "enc",
+      "action": "set",
+      "key": "rotate",
+      "value": 1
+    },
+    {
+      "at": "800ms",
+      "part": "enc",
+      "action": "set",
+      "key": "rotate",
+      "value": 1
+    },
+    {
+      "at": "1100ms",
+      "part": "enc",
+      "action": "set",
+      "key": "rotate",
+      "value": 1
+    }
+  ]
+}

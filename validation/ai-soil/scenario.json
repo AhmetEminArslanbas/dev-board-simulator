@@ -1,0 +1,18 @@
+{
+  "title": "Toprak nem sensörü: kuru ve ıslak toprak okuması",
+  "source": "builtin:ai-soil",
+  "until": "2s",
+  "expect": [
+    "Soil AO: (8\\d\\d|9\\d\\d|10[0-2]\\d) DO: 1 DRY",
+    "Soil AO: [2-5]\\d\\d DO: 0 WET"
+  ],
+  "inputs": [
+    {
+      "at": "1s",
+      "part": "soil1",
+      "action": "set",
+      "key": "moisture",
+      "value": 90
+    }
+  ]
+}

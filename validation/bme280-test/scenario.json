@@ -1,0 +1,13 @@
+{
+  "title": "Adafruit BME280 bme280test",
+  "source": "Adafruit_BME280_Library/examples/bme280test/bme280test.ino",
+  "until": "3s",
+  "expect": [
+    "Temperature = 24\\.\\d+",
+    "Pressure = 1013\\.\\d+ hPa",
+    "Humidity = 4[45]\\.\\d+ %"
+  ],
+  "notExpect": [
+    "Could not find"
+  ]
+}

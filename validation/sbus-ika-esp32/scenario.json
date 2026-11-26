@@ -1,0 +1,10 @@
+{
+  "title": "Kullanıcı çizimi ika_hareket_tam_hal: ESP32 Serial2 eviricili SBUS (8E2, 100000 baud)",
+  "source": "sketch:ika_hareket_tam_hal",
+  "libraries": ["Bolder_Flight_Systems_SBUS"],
+  "until": "3s",
+  "expect": ["^1200   1600   1000   1000   1800", "^1500   1600   1000   1000   1800"],
+  "notExpect": ["FAILSAFE", "zayıf"],
+  "inputs": [{ "at": "1500ms", "part": "sbus", "action": "set", "key": "ch3", "value": 1500 }],
+  "note": "Alıcı gerçek sinyal gibi evrik (boşta düşük); ESP32 UART2 RXD_INV ile çözer (QEMU köprüsü parite/2 stop/evirme bilgisini taşır)."
+}

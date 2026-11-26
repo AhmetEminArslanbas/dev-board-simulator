@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "t1",
+      "type": "ds18b20",
+      "x": 320,
+      "y": 0,
+      "props": {
+        "temperature": 21.5
+      }
+    },
+    {
+      "id": "r4k7",
+      "type": "resistor",
+      "x": 320,
+      "y": 100,
+      "props": {
+        "resistance": 4700
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "uno.5V",
+      "to": "t1.VCC"
+    },
+    {
+      "from": "uno.GND.1",
+      "to": "t1.GND"
+    },
+    {
+      "from": "uno.2",
+      "to": "t1.DQ"
+    },
+    {
+      "from": "t1.DQ",
+      "to": "r4k7.1"
+    },
+    {
+      "from": "r4k7.2",
+      "to": "uno.5V"
+    }
+  ],
+  "sketches": {}
+}

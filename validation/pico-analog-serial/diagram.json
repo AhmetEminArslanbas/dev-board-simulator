@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "pico",
+      "type": "pi-pico",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "pot",
+      "type": "potentiometer",
+      "x": 320,
+      "y": 0,
+      "props": {
+        "value": 0.5
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "pot.VCC",
+      "to": "pico.3V3"
+    },
+    {
+      "from": "pot.GND",
+      "to": "pico.GND.2"
+    },
+    {
+      "from": "pot.SIG",
+      "to": "pico.GP26"
+    }
+  ],
+  "sketches": {}
+}

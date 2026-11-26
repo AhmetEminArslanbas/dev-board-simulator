@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "bme1",
+      "type": "bme280",
+      "x": 40,
+      "y": -170,
+      "props": {
+        "address": "0x76",
+        "temperature": 24,
+        "pressure": 1013.25,
+        "humidity": 45
+      }
+    },
+    {
+      "id": "rtc1",
+      "type": "ds3231",
+      "x": 170,
+      "y": -160,
+      "props": {}
+    },
+    {
+      "id": "oled1",
+      "type": "ssd1306",
+      "x": 330,
+      "y": -20,
+      "props": {
+        "address": "0x3C"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "uno.3.3V",
+      "to": "bme1.VCC",
+      "color": "#d63031"
+    },
+    {
+      "from": "uno.GND.1",
+      "to": "bme1.GND",
+      "color": "#222222"
+    },
+    {
+      "from": "uno.A4",
+      "to": "bme1.SDA",
+      "color": "#2d7dff"
+    },
+    {
+      "from": "uno.A5",
+      "to": "bme1.SCL",
+      "color": "#ff9f1a"
+    },
+    {
+      "from": "uno.5V",
+      "to": "rtc1.VCC",
+      "color": "#d63031"
+    },
+    {
+      "from": "uno.GND.1",
+      "to": "rtc1.GND",
+      "color": "#222222"
+    },
+    {
+      "from": "uno.A4",
+      "to": "rtc1.SDA",
+      "color": "#2ecc71"
+    },
+    {
+      "from": "uno.A5",
+      "to": "rtc1.SCL",
+      "color": "#a55eea"
+    },
+    {
+      "from": "uno.5V",
+      "to": "oled1.VIN",
+      "color": "#d63031"
+    },
+    {
+      "from": "uno.GND.1",
+      "to": "oled1.GND",
+      "color": "#222222"
+    },
+    {
+      "from": "uno.A4",
+      "to": "oled1.DATA",
+      "color": "#00cec9"
+    },
+    {
+      "from": "uno.A5",
+      "to": "oled1.CLK",
+      "color": "#fd79a8"
+    }
+  ],
+  "sketches": {}
+}

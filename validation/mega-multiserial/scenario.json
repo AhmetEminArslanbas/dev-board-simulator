@@ -1,0 +1,16 @@
+{
+  "title": "Mega MultiSerial: Serial -> Serial1 -> (18->19 köprü) -> Serial",
+  "source": "builtin:MultiSerial",
+  "until": "2s",
+  "expect": [
+    "^hello mega$"
+  ],
+  "inputs": [
+    {
+      "at": "500ms",
+      "part": "mega",
+      "action": "serial",
+      "text": "hello mega\n"
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "sound1",
+      "type": "sound-sensor",
+      "x": 340,
+      "y": 0,
+      "props": {
+        "level": 10,
+        "threshold": 0.5
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "uno.5V",
+      "to": "sound1.VCC"
+    },
+    {
+      "from": "uno.GND.1",
+      "to": "sound1.GND"
+    },
+    {
+      "from": "uno.A0",
+      "to": "sound1.AOUT"
+    },
+    {
+      "from": "uno.2",
+      "to": "sound1.DOUT"
+    }
+  ],
+  "sketches": {}
+}

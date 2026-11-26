@@ -1,0 +1,25 @@
+{
+  "title": "7 segment: 0-9 sayacı, orta segment (g) 2-6 ve 8-9 hanelerinde yanar",
+  "source": "builtin:SevenSegmentCounter",
+  "until": "10500ms",
+  "expect": [],
+  "pins": [
+    {
+      "part": "uno",
+      "pin": "8",
+      "check": "high-time",
+      "min": 1990,
+      "max": 5010,
+      "count": 2
+    },
+    {
+      "part": "uno",
+      "pin": "2",
+      "check": "low-time",
+      "min": 995,
+      "max": 4010,
+      "count": 2,
+      "after": "100ms"
+    }
+  ]
+}

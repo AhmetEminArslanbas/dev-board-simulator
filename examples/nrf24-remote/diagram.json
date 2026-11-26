@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "parts": [
+    { "id": "tx", "type": "arduino-uno", "x": 0, "y": 0 },
+    { "id": "radio1", "type": "nrf24l01", "x": 380, "y": 60 },
+    { "id": "btn", "type": "pushbutton", "x": 380, "y": -60 },
+    { "id": "rx", "type": "arduino-uno", "x": 860, "y": 0 },
+    { "id": "radio2", "type": "nrf24l01", "x": 1240, "y": 60 },
+    { "id": "led", "type": "led", "x": 1384, "y": -110, "props": { "color": "green" } },
+    { "id": "r1", "type": "resistor", "x": 1280, "y": -60, "props": { "resistance": 220 } }
+  ],
+  "wires": [
+    { "from": "tx.2", "to": "btn.1.l", "color": "#2d7dff" },
+    { "from": "btn.2.r", "to": "tx.GND.1", "color": "#222222" },
+    { "from": "tx.9", "to": "radio1.CE", "color": "#ff9f1a" },
+    { "from": "tx.10", "to": "radio1.CSN", "color": "#2ecc71" },
+    { "from": "tx.11", "to": "radio1.MOSI", "color": "#a55eea" },
+    { "from": "tx.12", "to": "radio1.MISO", "color": "#00cec9" },
+    { "from": "tx.13", "to": "radio1.SCK", "color": "#fd79a8" },
+    { "from": "tx.3.3V", "to": "radio1.VCC", "color": "#d63031" },
+    { "from": "tx.GND.2", "to": "radio1.GND", "color": "#222222" },
+    { "from": "rx.9", "to": "radio2.CE", "color": "#f1c40f" },
+    { "from": "rx.10", "to": "radio2.CSN", "color": "#e84393" },
+    { "from": "rx.11", "to": "radio2.MOSI", "color": "#54a0ff" },
+    { "from": "rx.12", "to": "radio2.MISO", "color": "#badc58" },
+    { "from": "rx.13", "to": "radio2.SCK", "color": "#ff7f50" },
+    { "from": "rx.3.3V", "to": "radio2.VCC", "color": "#d63031" },
+    { "from": "rx.GND.2", "to": "radio2.GND", "color": "#222222" },
+    { "from": "rx.6", "to": "r1.1", "color": "#1abc9c" },
+    { "from": "r1.2", "to": "led.A", "color": "#2d7dff" },
+    { "from": "led.C", "to": "rx.GND.1", "color": "#222222" }
+  ],
+  "sketches": {}
+}

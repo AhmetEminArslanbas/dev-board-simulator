@@ -1,0 +1,13 @@
+{
+  "title": "SoftwareSerial TwoPortReceive: ikinci karttan gelen 9600 baud veri",
+  "source": {
+    "rx": "core:avr/SoftwareSerial/examples/TwoPortReceive/TwoPortReceive.ino",
+    "src": "builtin:AnalogReadSerial"
+  },
+  "until": "2s",
+  "expect": [
+    "Data from port one:",
+    "^5(0|1)\\d$"
+  ],
+  "note": "SoftwareSerial kendi gönderdiğini duyamaz (gönderirken kesmeler kapalı); bu yüzden alıcı örneğe ikinci bir kart AnalogReadSerial ile veri yollar."
+}

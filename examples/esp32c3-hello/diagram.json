@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "parts": [
+    { "id": "esp32c3", "type": "esp32-c3-devkit", "x": 0, "y": 0 }
+  ],
+  "wires": [],
+  "sketches": {}
+}

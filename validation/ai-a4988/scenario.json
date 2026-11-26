@@ -1,0 +1,35 @@
+{
+  "title": "A4988 step sürücü: 100 adım ileri, 50 adım geri (net +90 derece)",
+  "source": "builtin:ai-a4988",
+  "until": "500ms",
+  "expect": [
+    "CW 100 steps done",
+    "CCW 50 steps done"
+  ],
+  "pins": [
+    {
+      "part": "uno",
+      "pin": "3",
+      "check": "edges",
+      "min": 150,
+      "max": 150,
+      "count": 1
+    }
+  ],
+  "state": [
+    {
+      "part": "drv1",
+      "key": "stepCount",
+      "kind": "number",
+      "min": 150,
+      "max": 150
+    },
+    {
+      "part": "drv1",
+      "key": "angle",
+      "kind": "number",
+      "min": 89,
+      "max": 91
+    }
+  ]
+}

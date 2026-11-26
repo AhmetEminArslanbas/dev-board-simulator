@@ -1,0 +1,11 @@
+{
+  "title": "ASCIITable: DEC/HEX/OCT/BIN biçimlendirmesi",
+  "source": "builtin:AsciiTable",
+  "until": "6s",
+  "expect": [
+    "^ASCII Table ~ Character Map$",
+    "^!, dec: 33, hex: 21, oct: 41, bin: 100001$",
+    "^A, dec: 65, hex: 41, oct: 101, bin: 1000001$",
+    "^~, dec: 126, hex: 7E, oct: 176, bin: 1111110$"
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "title": "NewPingExample: HC-SR04 87 cm",
+  "source": "NewPing/examples/NewPingExample/NewPingExample.ino",
+  "libraries": [
+    "NewPing"
+  ],
+  "until": "3s",
+  "expect": [
+    "Ping: 8[6-9]cm"
+  ]
+}

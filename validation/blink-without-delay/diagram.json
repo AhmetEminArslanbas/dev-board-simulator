@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "rundefined",
+      "type": "resistor",
+      "x": 500,
+      "y": 0,
+      "props": {
+        "resistance": 220
+      }
+    },
+    {
+      "id": "ledundefined",
+      "type": "led",
+      "x": 560,
+      "y": 0,
+      "props": {
+        "color": "red"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "uno.13",
+      "to": "rundefined.1"
+    },
+    {
+      "from": "rundefined.2",
+      "to": "ledundefined.A"
+    },
+    {
+      "from": "ledundefined.C",
+      "to": "uno.GND.1"
+    }
+  ],
+  "sketches": {}
+}

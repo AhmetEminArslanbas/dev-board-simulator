@@ -1,0 +1,14 @@
+{
+  "title": "EEPROM eeprom_write: A0 / 4 değeri EEPROM[0]a yazılır",
+  "source": "core:avr/EEPROM/examples/eeprom_write/eeprom_write.ino",
+  "until": "1s",
+  "expect": [],
+  "eeprom": [
+    {
+      "part": "uno",
+      "address": 0,
+      "min": 126,
+      "max": 129
+    }
+  ]
+}

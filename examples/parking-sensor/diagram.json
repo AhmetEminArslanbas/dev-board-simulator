@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "parts": [
+    { "id": "uno", "type": "arduino-uno", "x": 0, "y": 0 },
+    { "id": "sonar1", "type": "hc-sr04", "x": 60, "y": -190, "props": { "distance": 80 } },
+    { "id": "bz1", "type": "buzzer", "x": 340, "y": -150 },
+    { "id": "servo1", "type": "servo", "x": 340, "y": 40 }
+  ],
+  "wires": [
+    { "from": "uno.5V", "to": "sonar1.VCC", "color": "#d63031" },
+    { "from": "uno.GND.1", "to": "sonar1.GND", "color": "#222222" },
+    { "from": "uno.9", "to": "sonar1.TRIG", "color": "#2d7dff" },
+    { "from": "uno.10", "to": "sonar1.ECHO", "color": "#ff9f1a" },
+    { "from": "uno.8", "to": "bz1.1", "color": "#2ecc71" },
+    { "from": "uno.GND.1", "to": "bz1.2", "color": "#222222" },
+    { "from": "uno.6", "to": "servo1.PWM", "color": "#a55eea" },
+    { "from": "uno.5V", "to": "servo1.V+", "color": "#d63031" },
+    { "from": "uno.GND.2", "to": "servo1.GND", "color": "#222222" }
+  ],
+  "sketches": {}
+}

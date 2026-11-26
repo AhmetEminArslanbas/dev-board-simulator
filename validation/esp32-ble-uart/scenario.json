@@ -1,0 +1,28 @@
+{
+  "title": "ESP32 BLE UART: telefon bağlanır, bildirimleri alır",
+  "source": "core:esp32/BLE/examples/UART/UART.ino",
+  "until": "14s",
+  "expect": [
+    "Waiting a client connection to notify",
+    "Device connected",
+    "Notifying Value: \\d",
+    "Received Value: hi"
+  ],
+  "state": [
+    {
+      "part": "phone",
+      "key": "connected",
+      "kind": "number",
+      "min": 1
+    }
+  ],
+  "inputs": [
+    {
+      "at": "10s",
+      "part": "phone",
+      "action": "text",
+      "key": "send",
+      "text": "hi"
+    }
+  ]
+}

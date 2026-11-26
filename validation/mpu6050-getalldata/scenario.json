@@ -1,0 +1,32 @@
+{
+  "title": "MPU6050_light GetAllData: ivme/açı çıktısı",
+  "source": "MPU6050_light/examples/GetAllData/GetAllData.ino",
+  "until": "9s",
+  "expect": [
+    "MPU6050 status: 0",
+    "Done!",
+    "ACCELERO  X: 0\\.00\\s+Y: 0\\.00\\s+Z: 1\\.00",
+    "ACCELERO  X: 0\\.00\\s+Y: 0\\.5\\d\\s+Z: 0\\.8[67]",
+    "ACC ANGLE X: -?3[01]\\."
+  ],
+  "notExpect": [
+    "status: [1-9]"
+  ],
+  "inputs": [
+    {
+      "at": "6s",
+      "part": "imu1",
+      "action": "set",
+      "key": "ay",
+      "value": 0.5
+    },
+    {
+      "at": "6s",
+      "part": "imu1",
+      "action": "set",
+      "key": "az",
+      "value": 0.866
+    }
+  ],
+  "note": "calcOffsets() sensörü düz kabul edip sıfırlar; eğim kalibrasyondan sonra çalışma anında verilir."
+}

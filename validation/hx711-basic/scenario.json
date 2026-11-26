@@ -1,0 +1,8 @@
+{
+  "title": "HX711 basic example: ham okuma",
+  "source": "HX711_Arduino_Library/examples/HX711_basic_example/HX711_basic_example.ino",
+  "until": "3s",
+  "expect": [
+    "HX711 reading: -?\\d+"
+  ]
+}

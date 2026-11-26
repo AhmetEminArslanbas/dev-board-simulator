@@ -1,0 +1,23 @@
+{
+  "title": "Adafruit SSD1306 ssd1306_128x64_i2c: ekran başlar ve çizer",
+  "source": "Adafruit_SSD1306/examples/ssd1306_128x64_i2c/ssd1306_128x64_i2c.ino",
+  "until": "1500ms",
+  "expect": [],
+  "notExpect": [
+    "allocation failed"
+  ],
+  "state": [
+    {
+      "part": "oled1",
+      "key": "pixels",
+      "kind": "nonzero",
+      "min": 100
+    },
+    {
+      "part": "oled1",
+      "key": "on",
+      "kind": "number",
+      "min": 1
+    }
+  ]
+}

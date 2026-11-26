@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "servo1",
+      "type": "servo",
+      "x": 320,
+      "y": 0
+    }
+  ],
+  "wires": [
+    {
+      "from": "uno.9",
+      "to": "servo1.PWM"
+    },
+    {
+      "from": "uno.5V",
+      "to": "servo1.V+"
+    },
+    {
+      "from": "uno.GND.1",
+      "to": "servo1.GND"
+    }
+  ],
+  "sketches": {}
+}

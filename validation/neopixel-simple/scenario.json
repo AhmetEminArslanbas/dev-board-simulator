@@ -1,0 +1,15 @@
+{
+  "title": "Adafruit_NeoPixel simple: halka piksel piksel yanar",
+  "source": "Adafruit_NeoPixel/examples/simple/simple.ino",
+  "until": "2100ms",
+  "expect": [],
+  "state": [
+    {
+      "part": "ring1",
+      "key": "colors",
+      "kind": "nonzero",
+      "min": 4,
+      "max": 7
+    }
+  ]
+}

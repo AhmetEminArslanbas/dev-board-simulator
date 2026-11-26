@@ -1,0 +1,24 @@
+{
+  "title": "Blink: pin 13, 1 s yanık / 1 s sönük",
+  "source": "builtin:Blink",
+  "until": "6s",
+  "expect": [],
+  "pins": [
+    {
+      "part": "uno",
+      "pin": "13",
+      "check": "period",
+      "min": 1990,
+      "max": 2010,
+      "count": 2
+    },
+    {
+      "part": "uno",
+      "pin": "13",
+      "check": "high-time",
+      "min": 995,
+      "max": 1005,
+      "count": 2
+    }
+  ]
+}

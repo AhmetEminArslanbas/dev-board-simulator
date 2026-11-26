@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "enc1",
+      "type": "ky-040",
+      "x": 340,
+      "y": 0
+    }
+  ],
+  "wires": [
+    {
+      "from": "uno.2",
+      "to": "enc1.CLK"
+    },
+    {
+      "from": "uno.3",
+      "to": "enc1.DT"
+    },
+    {
+      "from": "uno.4",
+      "to": "enc1.SW"
+    },
+    {
+      "from": "uno.5V",
+      "to": "enc1.VCC"
+    },
+    {
+      "from": "uno.GND.1",
+      "to": "enc1.GND"
+    }
+  ],
+  "sketches": {}
+}

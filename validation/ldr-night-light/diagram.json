@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "ldr1",
+      "type": "ldr",
+      "x": 3320,
+      "y": 0,
+      "props": {
+        "lux": 1000
+      }
+    },
+    {
+      "id": "rundefined",
+      "type": "resistor",
+      "x": 3380,
+      "y": 0,
+      "props": {
+        "resistance": 220
+      }
+    },
+    {
+      "id": "ledundefined",
+      "type": "led",
+      "x": 3440,
+      "y": 0,
+      "props": {
+        "color": "red"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "uno.5V",
+      "to": "ldr1.VCC"
+    },
+    {
+      "from": "uno.GND.1",
+      "to": "ldr1.GND"
+    },
+    {
+      "from": "uno.A0",
+      "to": "ldr1.AO"
+    },
+    {
+      "from": "uno.13",
+      "to": "rundefined.1"
+    },
+    {
+      "from": "rundefined.2",
+      "to": "ledundefined.A"
+    },
+    {
+      "from": "ledundefined.C",
+      "to": "uno.GND.1"
+    }
+  ],
+  "sketches": {}
+}

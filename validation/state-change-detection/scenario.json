@@ -1,0 +1,35 @@
+{
+  "title": "StateChangeDetection: iki basış sayılır",
+  "source": "builtin:StateChangeDetection",
+  "until": "1500ms",
+  "expect": [
+    "^on$",
+    "number of button pushes: 2",
+    "^off$"
+  ],
+  "notExpect": [
+    "pushes: 3"
+  ],
+  "inputs": [
+    {
+      "at": "300ms",
+      "part": "btn",
+      "action": "press"
+    },
+    {
+      "at": "600ms",
+      "part": "btn",
+      "action": "release"
+    },
+    {
+      "at": "900ms",
+      "part": "btn",
+      "action": "press"
+    },
+    {
+      "at": "1200ms",
+      "part": "btn",
+      "action": "release"
+    }
+  ]
+}

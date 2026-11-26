@@ -1,0 +1,18 @@
+{
+  "title": "Ses sensörü: sessiz ve gürültülü ortam okuması",
+  "source": "builtin:ai-sound",
+  "until": "2s",
+  "expect": [
+    "Sound AO: [2-4]\\d\\d DO: 0 QUIET",
+    "Sound AO: [7-9]\\d\\d DO: 1 LOUD"
+  ],
+  "inputs": [
+    {
+      "at": "1s",
+      "part": "sound1",
+      "action": "set",
+      "key": "level",
+      "value": 85
+    }
+  ]
+}

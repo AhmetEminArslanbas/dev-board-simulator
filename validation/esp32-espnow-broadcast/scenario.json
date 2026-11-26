@@ -1,0 +1,17 @@
+{
+  "title": "ESP32 ESP-NOW Broadcast Master -> Slave",
+  "source": {
+    "master": "core:esp32/ESP_NOW/examples/ESP_NOW_Broadcast_Master/ESP_NOW_Broadcast_Master.ino",
+    "slave": "core:esp32/ESP_NOW/examples/ESP_NOW_Broadcast_Slave/ESP_NOW_Broadcast_Slave.ino"
+  },
+  "until": "14s",
+  "expect": [
+    "Broadcast Master",
+    "Broadcasting message: Hello, World! #0",
+    "Registering the peer as a master",
+    "Message: Hello, World! #\\d"
+  ],
+  "notExpect": [
+    "Failed to"
+  ]
+}

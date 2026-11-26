@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "tx",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "rx",
+      "type": "arduino-uno",
+      "x": 600,
+      "y": 0
+    },
+    {
+      "id": "e32a",
+      "type": "e32",
+      "x": 320,
+      "y": 0
+    },
+    {
+      "id": "e32b",
+      "type": "e32",
+      "x": 320,
+      "y": 0
+    }
+  ],
+  "wires": [
+    {
+      "from": "tx.5V",
+      "to": "e32a.VCC"
+    },
+    {
+      "from": "tx.GND.1",
+      "to": "e32a.GND"
+    },
+    {
+      "from": "tx.6",
+      "to": "e32a.M0"
+    },
+    {
+      "from": "tx.5",
+      "to": "e32a.M1"
+    },
+    {
+      "from": "tx.4",
+      "to": "e32a.AUX"
+    },
+    {
+      "from": "tx.10",
+      "to": "e32a.TXD"
+    },
+    {
+      "from": "tx.11",
+      "to": "e32a.RXD"
+    },
+    {
+      "from": "rx.5V",
+      "to": "e32b.VCC"
+    },
+    {
+      "from": "rx.GND.1",
+      "to": "e32b.GND"
+    },
+    {
+      "from": "rx.6",
+      "to": "e32b.M0"
+    },
+    {
+      "from": "rx.5",
+      "to": "e32b.M1"
+    },
+    {
+      "from": "rx.4",
+      "to": "e32b.AUX"
+    },
+    {
+      "from": "rx.10",
+      "to": "e32b.TXD"
+    },
+    {
+      "from": "rx.11",
+      "to": "e32b.RXD"
+    }
+  ],
+  "sketches": {}
+}

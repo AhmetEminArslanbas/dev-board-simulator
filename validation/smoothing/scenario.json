@@ -1,0 +1,8 @@
+{
+  "title": "Smoothing: 10 okumanın ortalaması 0.25 konumda ~255",
+  "source": "builtin:Smoothing",
+  "until": "1s",
+  "expect": [
+    "^25[4-7]$"
+  ]
+}

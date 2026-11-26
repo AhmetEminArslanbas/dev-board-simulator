@@ -1,0 +1,10 @@
+{
+  "title": "DallasTemperature Multiple: iki sensör",
+  "source": "DallasTemperature/examples/Multiple/Multiple.ino",
+  "until": "4s",
+  "expect": [
+    "Found 2 devices",
+    "21\\.5",
+    "30\\.0"
+  ]
+}

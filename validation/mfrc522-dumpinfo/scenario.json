@@ -1,0 +1,12 @@
+{
+  "title": "MFRC522 DumpInfo: sürüm ve kart UID",
+  "source": "MFRC522/examples/DumpInfo/DumpInfo.ino",
+  "until": "5s",
+  "expect": [
+    "Firmware Version: 0x\\d+",
+    "Card UID: DE AD BE EF"
+  ],
+  "notExpect": [
+    "WARNING: Communication failure"
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "title": "LCD2004 I2C: 4 satır metin ve arka ışık doğrulaması",
+  "source": "builtin:ai-lcd2004",
+  "until": "1500ms",
+  "expect": [
+    "LCD ok"
+  ],
+  "state": [
+    {
+      "part": "lcd1",
+      "key": "characters",
+      "kind": "text",
+      "matches": "Line 1: Arduino Uno"
+    },
+    {
+      "part": "lcd1",
+      "key": "characters",
+      "kind": "text",
+      "matches": "Line 2: LCD 20x4 I2C"
+    },
+    {
+      "part": "lcd1",
+      "key": "characters",
+      "kind": "text",
+      "matches": "Line 3: Temp 24\\.5 C"
+    },
+    {
+      "part": "lcd1",
+      "key": "characters",
+      "kind": "text",
+      "matches": "Line 4: Status OK"
+    },
+    {
+      "part": "lcd1",
+      "key": "backlight",
+      "kind": "text",
+      "matches": "^true$"
+    }
+  ]
+}

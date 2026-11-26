@@ -1,0 +1,14 @@
+{
+  "title": "TM1637 TM1637Test: 4 basamaklı ekran",
+  "source": "TM1637/examples/TM1637Test/TM1637Test.ino",
+  "until": "3s",
+  "expect": [],
+  "state": [
+    {
+      "part": "tm1",
+      "key": "segments",
+      "kind": "nonzero",
+      "min": 1
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "parts": [
+    { "id": "esp32", "type": "esp32-devkit", "x": 0, "y": 0, "props": { "wifiNetworks": "HomeWiFi:12345678;GuestNet:", "wifiRssi": -55, "internet": true } },
+    { "id": "led", "type": "led", "x": 404, "y": -150, "props": { "color": "green" } },
+    { "id": "r1", "type": "resistor", "x": 300, "y": -100, "props": { "resistance": 220 } }
+  ],
+  "wires": [
+    { "from": "esp32.D23", "to": "r1.1", "color": "#2d7dff" },
+    { "from": "r1.2", "to": "led.A", "color": "#ff9f1a" },
+    { "from": "led.C", "to": "esp32.GND.1", "color": "#222222" }
+  ],
+  "sketches": {}
+}

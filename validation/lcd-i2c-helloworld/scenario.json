@@ -1,0 +1,14 @@
+{
+  "title": "LiquidCrystal_I2C HelloWorld: ekranda Hello, world!",
+  "source": "LiquidCrystal_I2C/examples/HelloWorld/HelloWorld.pde",
+  "until": "3500ms",
+  "expect": [],
+  "state": [
+    {
+      "part": "lcd1",
+      "key": "characters",
+      "kind": "text",
+      "matches": "Hello, world!"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "bz",
+      "type": "buzzer",
+      "x": 1340,
+      "y": 0
+    }
+  ],
+  "wires": [
+    {
+      "from": "uno.8",
+      "to": "bz.1"
+    },
+    {
+      "from": "bz.2",
+      "to": "uno.GND.1"
+    }
+  ],
+  "sketches": {}
+}

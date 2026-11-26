@@ -1,0 +1,48 @@
+{
+  "title": "RGB LED: 3 adet 220 ohm direnç ile PWM renk karışımı",
+  "source": "builtin:ai-rgb-led",
+  "until": "500ms",
+  "expect": [
+    "RGB: R=255 G=128 B=255"
+  ],
+  "pins": [
+    {
+      "part": "uno",
+      "pin": "10",
+      "check": "period",
+      "min": 1.8,
+      "max": 2.3,
+      "count": 10,
+      "after": "50ms"
+    }
+  ],
+  "state": [
+    {
+      "part": "rgb1",
+      "key": "red",
+      "kind": "number",
+      "min": 0.5,
+      "max": 0.9
+    },
+    {
+      "part": "rgb1",
+      "key": "green",
+      "kind": "number",
+      "min": 0.1,
+      "max": 0.4
+    },
+    {
+      "part": "rgb1",
+      "key": "blue",
+      "kind": "number",
+      "min": 0.3,
+      "max": 0.6
+    },
+    {
+      "part": "rgb1",
+      "key": "redBurned",
+      "kind": "text",
+      "matches": "^false$"
+    }
+  ]
+}

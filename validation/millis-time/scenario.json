@@ -1,0 +1,11 @@
+{
+  "title": "millis(): her saniye ~1000 ms artan zaman",
+  "source": "builtin:MillisTime",
+  "until": "3500ms",
+  "expect": [
+    "^Time: \\d{1,2}$",
+    "^Time: (99|100)\\d$",
+    "^Time: (199|200)\\d$",
+    "^Time: (299|300)\\d$"
+  ]
+}

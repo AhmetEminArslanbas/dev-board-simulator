@@ -1,0 +1,18 @@
+{
+  "title": "HC-SR04: 87 cm, sonra 30 cm",
+  "source": "builtin:UltrasonicDistance",
+  "until": "2s",
+  "expect": [
+    "^Distance: 8[4-7]$",
+    "^Distance: (29|30|31)$"
+  ],
+  "inputs": [
+    {
+      "at": "1s",
+      "part": "sonar",
+      "action": "set",
+      "key": "distance",
+      "value": 30
+    }
+  ]
+}

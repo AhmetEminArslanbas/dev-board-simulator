@@ -1,0 +1,26 @@
+{
+  "title": "tonePitchFollower: pot 0.9 -> ~880 Hz",
+  "source": "builtin:TonePitchFollower",
+  "until": "1500ms",
+  "expect": [
+    "^51[12]$",
+    "^92[0-3]$"
+  ],
+  "inputs": [
+    {
+      "at": "1s",
+      "part": "pot",
+      "action": "value",
+      "value": 0.9
+    }
+  ],
+  "state": [
+    {
+      "part": "bz",
+      "key": "frequency",
+      "kind": "number",
+      "min": 860,
+      "max": 900
+    }
+  ]
+}

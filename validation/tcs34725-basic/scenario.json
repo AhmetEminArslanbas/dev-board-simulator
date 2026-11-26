@@ -1,0 +1,16 @@
+{
+  "title": "Adafruit TCS34725 örneği: renk okuma",
+  "source": "Adafruit_TCS34725/examples/tcs34725/tcs34725.ino",
+  "libraries": [
+    "Adafruit_TCS34725"
+  ],
+  "until": "4s",
+  "expect": [
+    "Found sensor",
+    "R: [1-9]\\d+ G: [1-9]\\d+ B: [1-9]\\d+ C: [1-9]\\d+"
+  ],
+  "notExpect": [
+    "No TCS34725",
+    "R: 65535"
+  ]
+}

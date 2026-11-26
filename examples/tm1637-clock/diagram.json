@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "parts": [
+    { "id": "uno", "type": "arduino-uno", "x": 0, "y": 0 },
+    { "id": "tm1", "type": "tm1637", "x": 340, "y": 20 }
+  ],
+  "wires": [
+    { "from": "uno.GND.2", "to": "tm1.GND", "color": "#222222" },
+    { "from": "uno.5V", "to": "tm1.VCC", "color": "#d63031" },
+    { "from": "uno.2", "to": "tm1.CLK", "color": "#2d7dff" },
+    { "from": "uno.3", "to": "tm1.DIO", "color": "#ff9f1a" }
+  ],
+  "sketches": {}
+}

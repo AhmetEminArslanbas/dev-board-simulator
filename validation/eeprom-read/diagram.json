@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    }
+  ],
+  "wires": [],
+  "sketches": {}
+}

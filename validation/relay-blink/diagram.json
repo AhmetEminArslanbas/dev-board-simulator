@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "relay",
+      "type": "relay-module",
+      "x": 2420,
+      "y": 0
+    }
+  ],
+  "wires": [
+    {
+      "from": "uno.5V",
+      "to": "relay.VCC"
+    },
+    {
+      "from": "uno.GND.1",
+      "to": "relay.GND"
+    },
+    {
+      "from": "uno.7",
+      "to": "relay.IN"
+    }
+  ],
+  "sketches": {}
+}

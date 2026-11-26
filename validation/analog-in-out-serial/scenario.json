@@ -1,0 +1,17 @@
+{
+  "title": "AnalogInOutSerial: pot 0.5 -> çıkış 127, pot 1.0 -> 255",
+  "source": "builtin:AnalogInOutSerial",
+  "until": "2s",
+  "expect": [
+    "sensor = 51[12]\\t output = 127",
+    "sensor = 1023\\t output = 255"
+  ],
+  "inputs": [
+    {
+      "at": "1s",
+      "part": "pot",
+      "action": "value",
+      "value": 1
+    }
+  ]
+}

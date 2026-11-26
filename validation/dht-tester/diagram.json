@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "dht1",
+      "type": "dht22",
+      "x": 320,
+      "y": 0,
+      "props": {
+        "temperature": 24,
+        "humidity": 45
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "uno.5V",
+      "to": "dht1.VCC"
+    },
+    {
+      "from": "uno.GND.1",
+      "to": "dht1.GND"
+    },
+    {
+      "from": "uno.2",
+      "to": "dht1.SDA"
+    }
+  ],
+  "sketches": {}
+}

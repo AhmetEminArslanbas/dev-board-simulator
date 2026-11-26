@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "hx",
+      "type": "hx711",
+      "x": 320,
+      "y": 0,
+      "props": {
+        "weight": 0
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "uno.2",
+      "to": "hx.DT"
+    },
+    {
+      "from": "uno.3",
+      "to": "hx.SCK"
+    },
+    {
+      "from": "uno.5V",
+      "to": "hx.VCC"
+    },
+    {
+      "from": "uno.GND.1",
+      "to": "hx.GND"
+    }
+  ],
+  "sketches": {}
+}

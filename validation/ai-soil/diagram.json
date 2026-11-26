@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "soil1",
+      "type": "soil-moisture",
+      "x": 340,
+      "y": 0,
+      "props": {
+        "moisture": 10,
+        "threshold": 0.6
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "uno.5V",
+      "to": "soil1.VCC"
+    },
+    {
+      "from": "uno.GND.1",
+      "to": "soil1.GND"
+    },
+    {
+      "from": "uno.A0",
+      "to": "soil1.AO"
+    },
+    {
+      "from": "uno.2",
+      "to": "soil1.DO"
+    }
+  ],
+  "sketches": {}
+}

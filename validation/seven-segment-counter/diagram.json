@@ -1,0 +1,143 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "seg",
+      "type": "7segment",
+      "x": 2660,
+      "y": 0
+    },
+    {
+      "id": "rs2",
+      "type": "resistor",
+      "x": 2720,
+      "y": 0,
+      "props": {
+        "resistance": 220
+      }
+    },
+    {
+      "id": "rs3",
+      "type": "resistor",
+      "x": 2780,
+      "y": 0,
+      "props": {
+        "resistance": 220
+      }
+    },
+    {
+      "id": "rs4",
+      "type": "resistor",
+      "x": 2840,
+      "y": 0,
+      "props": {
+        "resistance": 220
+      }
+    },
+    {
+      "id": "rs5",
+      "type": "resistor",
+      "x": 2900,
+      "y": 0,
+      "props": {
+        "resistance": 220
+      }
+    },
+    {
+      "id": "rs6",
+      "type": "resistor",
+      "x": 2960,
+      "y": 0,
+      "props": {
+        "resistance": 220
+      }
+    },
+    {
+      "id": "rs7",
+      "type": "resistor",
+      "x": 3020,
+      "y": 0,
+      "props": {
+        "resistance": 220
+      }
+    },
+    {
+      "id": "rs8",
+      "type": "resistor",
+      "x": 3080,
+      "y": 0,
+      "props": {
+        "resistance": 220
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "uno.2",
+      "to": "rs2.1"
+    },
+    {
+      "from": "rs2.2",
+      "to": "seg.A"
+    },
+    {
+      "from": "uno.3",
+      "to": "rs3.1"
+    },
+    {
+      "from": "rs3.2",
+      "to": "seg.B"
+    },
+    {
+      "from": "uno.4",
+      "to": "rs4.1"
+    },
+    {
+      "from": "rs4.2",
+      "to": "seg.C"
+    },
+    {
+      "from": "uno.5",
+      "to": "rs5.1"
+    },
+    {
+      "from": "rs5.2",
+      "to": "seg.D"
+    },
+    {
+      "from": "uno.6",
+      "to": "rs6.1"
+    },
+    {
+      "from": "rs6.2",
+      "to": "seg.E"
+    },
+    {
+      "from": "uno.7",
+      "to": "rs7.1"
+    },
+    {
+      "from": "rs7.2",
+      "to": "seg.F"
+    },
+    {
+      "from": "uno.8",
+      "to": "rs8.1"
+    },
+    {
+      "from": "rs8.2",
+      "to": "seg.G"
+    },
+    {
+      "from": "seg.COM.1",
+      "to": "uno.GND.1"
+    }
+  ],
+  "sketches": {}
+}

@@ -1,0 +1,12 @@
+{
+  "title": "RTClib ds3231: saat ve sıcaklık",
+  "source": "RTClib/examples/ds3231/ds3231.ino",
+  "until": "4s",
+  "expect": [
+    "2026/3/14 \\(\\w+\\) 10:20:\\d+",
+    "Temperature: 2\\d\\.\\d+ C"
+  ],
+  "notExpect": [
+    "Couldn't find RTC"
+  ]
+}

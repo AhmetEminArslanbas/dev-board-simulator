@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "gas1",
+      "type": "gas-sensor",
+      "x": 340,
+      "y": 0,
+      "props": {
+        "ppm": 200,
+        "threshold": 0.5
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "uno.5V",
+      "to": "gas1.VCC"
+    },
+    {
+      "from": "uno.GND.1",
+      "to": "gas1.GND"
+    },
+    {
+      "from": "uno.A0",
+      "to": "gas1.AOUT"
+    },
+    {
+      "from": "uno.2",
+      "to": "gas1.DOUT"
+    }
+  ],
+  "sketches": {}
+}

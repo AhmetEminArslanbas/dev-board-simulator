@@ -1,0 +1,32 @@
+{
+  "title": "ForLoopIteration: 6 LED ileri-geri tarama (Knight Rider), her LED 100 ms",
+  "source": "builtin:ForLoopIteration",
+  "until": "3s",
+  "expect": [],
+  "pins": [
+    {
+      "part": "uno",
+      "pin": "4",
+      "check": "high-time",
+      "min": 99,
+      "max": 102,
+      "count": 4
+    },
+    {
+      "part": "uno",
+      "pin": "5",
+      "check": "high-time",
+      "min": 99,
+      "max": 102,
+      "count": 4
+    },
+    {
+      "part": "uno",
+      "pin": "4",
+      "check": "period",
+      "min": 495,
+      "max": 705,
+      "count": 3
+    }
+  ]
+}

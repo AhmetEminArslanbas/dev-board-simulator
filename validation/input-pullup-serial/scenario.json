@@ -1,0 +1,31 @@
+{
+  "title": "InputPullupSerial: basılı değilken 1, basılınca 0, pin 13 ters",
+  "source": "builtin:InputPullupSerial",
+  "until": "1200ms",
+  "expect": [
+    "^1$",
+    "^0$"
+  ],
+  "inputs": [
+    {
+      "at": "300ms",
+      "part": "btn",
+      "action": "press"
+    },
+    {
+      "at": "800ms",
+      "part": "btn",
+      "action": "release"
+    }
+  ],
+  "pins": [
+    {
+      "part": "uno",
+      "pin": "13",
+      "check": "high-time",
+      "min": 495,
+      "max": 520,
+      "count": 1
+    }
+  ]
+}

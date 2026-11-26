@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "pot",
+      "type": "potentiometer",
+      "x": 1880,
+      "y": 0,
+      "props": {
+        "value": 0.5
+      }
+    },
+    {
+      "id": "rundefined",
+      "type": "resistor",
+      "x": 1940,
+      "y": 0,
+      "props": {
+        "resistance": 220
+      }
+    },
+    {
+      "id": "ledundefined",
+      "type": "led",
+      "x": 2000,
+      "y": 0,
+      "props": {
+        "color": "red"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "pot.VCC",
+      "to": "uno.5V"
+    },
+    {
+      "from": "pot.GND",
+      "to": "uno.GND.2"
+    },
+    {
+      "from": "pot.SIG",
+      "to": "uno.A0"
+    },
+    {
+      "from": "uno.9",
+      "to": "rundefined.1"
+    },
+    {
+      "from": "rundefined.2",
+      "to": "ledundefined.A"
+    },
+    {
+      "from": "ledundefined.C",
+      "to": "uno.GND.1"
+    }
+  ],
+  "sketches": {}
+}

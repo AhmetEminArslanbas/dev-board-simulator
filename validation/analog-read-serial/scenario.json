@@ -1,0 +1,18 @@
+{
+  "title": "AnalogReadSerial: potansiyometre ~512, 9600 baud bayt aralığı",
+  "source": "builtin:AnalogReadSerial",
+  "until": "1s",
+  "expect": [
+    "^5(0|1)\\d$"
+  ],
+  "pins": [
+    {
+      "part": "uno",
+      "pin": "1",
+      "check": "byte-time",
+      "min": 1.03,
+      "max": 1.06,
+      "count": 20
+    }
+  ]
+}

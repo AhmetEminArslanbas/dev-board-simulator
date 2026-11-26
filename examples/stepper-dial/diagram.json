@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "parts": [
+    { "id": "uno", "type": "arduino-uno", "x": 0, "y": 0 },
+    { "id": "stepper", "type": "stepper-28byj", "x": 340, "y": 0 },
+    { "id": "pot", "type": "potentiometer", "x": 140, "y": 260 }
+  ],
+  "wires": [
+    { "from": "uno.8", "to": "stepper.IN1", "color": "#2d7dff" },
+    { "from": "uno.9", "to": "stepper.IN2", "color": "#ff9f1a" },
+    { "from": "uno.10", "to": "stepper.IN3", "color": "#2ecc71" },
+    { "from": "uno.11", "to": "stepper.IN4", "color": "#a55eea" },
+    { "from": "uno.5V", "to": "stepper.+", "color": "#d63031" },
+    { "from": "uno.GND.1", "to": "stepper.-", "color": "#222222" },
+    { "from": "pot.VCC", "to": "uno.5V", "color": "#d63031" },
+    { "from": "pot.GND", "to": "uno.GND.3", "color": "#222222" },
+    { "from": "pot.SIG", "to": "uno.A0", "color": "#00cec9" }
+  ],
+  "sketches": {}
+}

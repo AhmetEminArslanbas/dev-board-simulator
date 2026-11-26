@@ -1,0 +1,17 @@
+{
+  "title": "ReadAnalogVoltage: orta konumda ~2.50 V, 1.0 konumda 5.00 V",
+  "source": "builtin:ReadAnalogVoltage",
+  "until": "1500ms",
+  "expect": [
+    "^2\\.(49|50|51)$",
+    "^5\\.00$"
+  ],
+  "inputs": [
+    {
+      "at": "700ms",
+      "part": "pot",
+      "action": "value",
+      "value": 1
+    }
+  ]
+}

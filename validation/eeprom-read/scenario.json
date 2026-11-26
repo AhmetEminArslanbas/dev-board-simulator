@@ -1,0 +1,9 @@
+{
+  "title": "EEPROM eeprom_read: silinmiş EEPROM 255 okunur",
+  "source": "core:avr/EEPROM/examples/eeprom_read/eeprom_read.ino",
+  "until": "1500ms",
+  "expect": [
+    "^0\\t255$",
+    "^1\\t255$"
+  ]
+}

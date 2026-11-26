@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "px1",
+      "type": "neopixel",
+      "x": 320,
+      "y": 0
+    }
+  ],
+  "wires": [
+    {
+      "from": "uno.GND.2",
+      "to": "px1.VSS"
+    },
+    {
+      "from": "uno.5V",
+      "to": "px1.VDD"
+    },
+    {
+      "from": "uno.3",
+      "to": "px1.DIN"
+    }
+  ],
+  "sketches": {}
+}

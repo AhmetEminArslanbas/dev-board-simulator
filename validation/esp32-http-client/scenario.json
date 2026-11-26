@@ -1,0 +1,14 @@
+{
+  "title": "ESP32 HTTPClient BasicHttpClient: example.com GET (gerçek internet)",
+  "source": "core:esp32/HTTPClient/examples/BasicHttpClient/BasicHttpClient.ino",
+  "until": "20s",
+  "expect": [
+    "\\[SETUP\\] WAIT 1",
+    "\\[HTTP\\] begin",
+    "\\[HTTP\\] GET\\.\\.\\. code: \\d{3}"
+  ],
+  "note": "internet:true QEMU kullanıcı ağı üzerinden gerçek internete çıkar; http://example.com/index.html gerçekte 404 döner. Çevrimdışı makinede bu senaryo kalır.",
+  "notExpect": [
+    "failed, error"
+  ]
+}

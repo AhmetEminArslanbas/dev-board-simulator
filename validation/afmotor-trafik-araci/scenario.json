@@ -1,0 +1,29 @@
+{
+  "title": "Kullanıcı çizimi trafik_araci: AFMotor (L293D kalkan) ile çizgi izleyen araç",
+  "source": "sketch:trafik_araci",
+  "libraries": [
+    "Adafruit-Motor-Shield-library-master",
+    "Servo-master"
+  ],
+  "until": "8s",
+  "expect": [],
+  "state": [
+    {
+      "part": "shield",
+      "key": "latch",
+      "kind": "number",
+      "min": 0,
+      "max": 255
+    }
+  ],
+  "pins": [
+    {
+      "part": "shield",
+      "pin": "M4A",
+      "check": "edges",
+      "min": 1,
+      "count": 1
+    }
+  ],
+  "note": "setup() iki kalibrasyon turu + 3 s bekleme ile ~17 s sürüyor ve seri çıktı ancak sonra geliyor; bu yüzden ilk 8 s'de kalibrasyon hareketi (M4A kenarları, latch) kontrol edilir."
+}

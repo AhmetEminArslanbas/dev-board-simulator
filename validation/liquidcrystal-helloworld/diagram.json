@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "lcd1",
+      "type": "lcd1602",
+      "x": 320,
+      "y": 0
+    }
+  ],
+  "wires": [
+    {
+      "from": "lcd1.VSS",
+      "to": "uno.GND.1"
+    },
+    {
+      "from": "lcd1.VDD",
+      "to": "uno.5V"
+    },
+    {
+      "from": "lcd1.V0",
+      "to": "uno.GND.2"
+    },
+    {
+      "from": "lcd1.RS",
+      "to": "uno.12"
+    },
+    {
+      "from": "lcd1.RW",
+      "to": "uno.GND.3"
+    },
+    {
+      "from": "lcd1.E",
+      "to": "uno.11"
+    },
+    {
+      "from": "lcd1.D4",
+      "to": "uno.5"
+    },
+    {
+      "from": "lcd1.D5",
+      "to": "uno.4"
+    },
+    {
+      "from": "lcd1.D6",
+      "to": "uno.3"
+    },
+    {
+      "from": "lcd1.D7",
+      "to": "uno.2"
+    },
+    {
+      "from": "lcd1.A",
+      "to": "uno.5V"
+    },
+    {
+      "from": "lcd1.K",
+      "to": "uno.GND.1"
+    }
+  ],
+  "sketches": {}
+}

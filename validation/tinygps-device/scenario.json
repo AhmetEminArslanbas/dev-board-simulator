@@ -1,0 +1,19 @@
+{
+  "title": "TinyGPSPlus DeviceExample: NEO-6M konumu",
+  "source": "TinyGPSPlus/examples/DeviceExample/DeviceExample.ino",
+  "until": "8s",
+  "patches": [
+    {
+      "find": "GPSBaud = 4800",
+      "replace": "GPSBaud = 9600"
+    }
+  ],
+  "note": "Simüle NEO-6M gerçek modül gibi 9600 baud konuşur; örnek 4800 bekliyor, yalnız baud değeri değiştirildi.",
+  "expect": [
+    "Location: 39\\.9333\\d+,32\\.8596\\d+",
+    "Date/Time: \\d+/\\d+/\\d{4}"
+  ],
+  "notExpect": [
+    "No GPS detected"
+  ]
+}

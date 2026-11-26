@@ -1,0 +1,12 @@
+{
+  "title": "Adafruit ADS1X15 singleended: A0 ~2,5 V",
+  "source": "Adafruit_ADS1X15/examples/singleended/singleended.ino",
+  "until": "3s",
+  "expect": [
+    "Getting single-ended readings",
+    "AIN0: 8\\d\\d"
+  ],
+  "notExpect": [
+    "Failed to initialize"
+  ]
+}

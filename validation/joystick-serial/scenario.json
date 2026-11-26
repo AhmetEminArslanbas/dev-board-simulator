@@ -1,0 +1,24 @@
+{
+  "title": "Joystick: orta konumda ~512, x=1 uçta, basınca SW 0",
+  "source": "builtin:JoystickSerial",
+  "until": "2s",
+  "expect": [
+    "^X: 51\\d Y: 51\\d SW: 1$",
+    "^X: (1023|1022|0|1) Y: 51\\d SW: 1$",
+    "^X: \\d+ Y: \\d+ SW: 0$"
+  ],
+  "inputs": [
+    {
+      "at": "600ms",
+      "part": "joy",
+      "action": "set",
+      "key": "x",
+      "value": 1
+    },
+    {
+      "at": "1200ms",
+      "part": "joy",
+      "action": "press"
+    }
+  ]
+}

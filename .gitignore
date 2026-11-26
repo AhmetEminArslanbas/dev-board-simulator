@@ -1,0 +1,14 @@
+node_modules/
+dist/
+out/
+release/
+build-cache/
+*.log
+tools/arduino-cli/*.exe
+.vite/
+tools/qemu-esp32/
+tools/qemu-esp32-custom/
+tools/arduino-seed/
+tools/arduino-cli/
+tools/esp32-spike/
+tools/scratch/

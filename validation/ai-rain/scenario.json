@@ -1,0 +1,18 @@
+{
+  "title": "Yağmur sensörü: kuru ve ıslak plaka okuması",
+  "source": "builtin:ai-rain",
+  "until": "2s",
+  "expect": [
+    "Rain AO: (8\\d\\d|9\\d\\d|10[0-2]\\d) DO: 1 DRY",
+    "Rain AO: [2-5]\\d\\d DO: 0 RAIN"
+  ],
+  "inputs": [
+    {
+      "at": "1s",
+      "part": "rain1",
+      "action": "set",
+      "key": "wetness",
+      "value": 85
+    }
+  ]
+}

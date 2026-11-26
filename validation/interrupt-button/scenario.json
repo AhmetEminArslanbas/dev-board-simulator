@@ -1,0 +1,28 @@
+{
+  "title": "attachInterrupt CHANGE: basılı tutulan süre boyunca LED yanar (500 ms)",
+  "source": "builtin:InterruptButton",
+  "until": "1200ms",
+  "expect": [],
+  "inputs": [
+    {
+      "at": "300ms",
+      "part": "btn",
+      "action": "press"
+    },
+    {
+      "at": "800ms",
+      "part": "btn",
+      "action": "release"
+    }
+  ],
+  "pins": [
+    {
+      "part": "uno",
+      "pin": "13",
+      "check": "high-time",
+      "min": 495,
+      "max": 505,
+      "count": 1
+    }
+  ]
+}

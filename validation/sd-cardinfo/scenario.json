@@ -1,0 +1,12 @@
+{
+  "title": "SD CardInfo: kart tipi ve FAT hacmi",
+  "source": "SD/examples/CardInfo/CardInfo.ino",
+  "until": "4s",
+  "expect": [
+    "Wiring is correct and a card is present",
+    "Card type:"
+  ],
+  "notExpect": [
+    "initialization failed"
+  ]
+}

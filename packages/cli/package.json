@@ -1,0 +1,8 @@
+{
+  "name": "@sim/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/main.ts",
+  "dependencies": { "@sim/core": "*", "@sim/compiler": "*", "@sim/mcu-avr": "*", "@sim/mcu-esp32": "*", "@sim/project": "*" }
+}

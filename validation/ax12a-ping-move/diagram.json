@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "mega",
+      "type": "arduino-mega",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "ax1",
+      "type": "ax12a",
+      "x": 320,
+      "y": 0,
+      "props": {
+        "servoId": 1
+      }
+    },
+    {
+      "id": "bat",
+      "type": "battery",
+      "x": 320,
+      "y": 0,
+      "props": {
+        "voltage": 12
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "bat.+",
+      "to": "ax1.VCC"
+    },
+    {
+      "from": "bat.-",
+      "to": "ax1.GND"
+    },
+    {
+      "from": "bat.-",
+      "to": "mega.GND.1"
+    },
+    {
+      "from": "mega.18",
+      "to": "ax1.TX"
+    },
+    {
+      "from": "mega.19",
+      "to": "ax1.RX"
+    }
+  ],
+  "sketches": {}
+}

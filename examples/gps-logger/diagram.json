@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "parts": [
+    { "id": "uno", "type": "arduino-uno", "x": 0, "y": 0 },
+    {
+      "id": "gps",
+      "type": "neo6m",
+      "x": 340,
+      "y": -60, "rotate": 180,
+      "props": { "latitude": 39.9334, "longitude": 32.8597, "altitude": 850, "speed": 12, "satellites": 8, "fix": true }
+    },
+    { "id": "sd", "type": "sd-card", "x": 480, "y": -150, "rotate": 180 }
+  ],
+  "wires": [
+    { "from": "gps.TX", "to": "uno.3", "color": "#2d7dff" },
+    { "from": "uno.5V", "to": "gps.VCC", "color": "#d63031" },
+    { "from": "uno.GND.1", "to": "gps.GND", "color": "#222222" },
+    { "from": "uno.4", "to": "sd.CS", "color": "#ff9f1a" },
+    { "from": "uno.13", "to": "sd.SCK", "color": "#2ecc71" },
+    { "from": "uno.11", "to": "sd.MOSI", "color": "#a55eea" },
+    { "from": "uno.12", "to": "sd.MISO", "color": "#00cec9" },
+    { "from": "uno.5V", "to": "sd.VCC", "color": "#d63031" },
+    { "from": "uno.GND.2", "to": "sd.GND", "color": "#222222" }
+  ],
+  "sketches": {}
+}

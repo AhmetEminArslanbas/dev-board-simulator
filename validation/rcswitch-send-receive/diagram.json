@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "tx",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "rftx",
+      "type": "rf433-tx",
+      "x": 320,
+      "y": 0
+    },
+    {
+      "id": "rx",
+      "type": "arduino-uno",
+      "x": 760,
+      "y": 0
+    },
+    {
+      "id": "rfrx",
+      "type": "rf433-rx",
+      "x": 1080,
+      "y": 0
+    }
+  ],
+  "wires": [
+    {
+      "from": "tx.10",
+      "to": "rftx.DATA"
+    },
+    {
+      "from": "tx.5V",
+      "to": "rftx.VCC"
+    },
+    {
+      "from": "tx.GND.1",
+      "to": "rftx.GND"
+    },
+    {
+      "from": "rx.2",
+      "to": "rfrx.DATA"
+    },
+    {
+      "from": "rx.5V",
+      "to": "rfrx.VCC"
+    },
+    {
+      "from": "rx.GND.1",
+      "to": "rfrx.GND"
+    }
+  ],
+  "sketches": {}
+}

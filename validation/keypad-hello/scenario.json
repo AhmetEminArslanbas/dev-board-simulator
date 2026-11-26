@@ -1,0 +1,35 @@
+{
+  "title": "Keypad HelloKeypad: 5 ve # tuşları",
+  "source": "Keypad/examples/HelloKeypad/HelloKeypad.ino",
+  "until": "2s",
+  "expect": [
+    "^5$",
+    "^#$"
+  ],
+  "inputs": [
+    {
+      "at": "500ms",
+      "part": "kp",
+      "action": "press",
+      "key": "1,1"
+    },
+    {
+      "at": "700ms",
+      "part": "kp",
+      "action": "release",
+      "key": "1,1"
+    },
+    {
+      "at": "1s",
+      "part": "kp",
+      "action": "press",
+      "key": "3,2"
+    },
+    {
+      "at": "1200ms",
+      "part": "kp",
+      "action": "release",
+      "key": "3,2"
+    }
+  ]
+}

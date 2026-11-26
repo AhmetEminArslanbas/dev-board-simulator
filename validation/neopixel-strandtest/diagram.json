@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "strip1",
+      "type": "neopixel-matrix",
+      "x": 320,
+      "y": 0,
+      "props": {
+        "rows": 1,
+        "cols": 60
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "uno.GND.2",
+      "to": "strip1.GND"
+    },
+    {
+      "from": "uno.5V",
+      "to": "strip1.VCC"
+    },
+    {
+      "from": "uno.6",
+      "to": "strip1.DIN"
+    }
+  ],
+  "sketches": {}
+}

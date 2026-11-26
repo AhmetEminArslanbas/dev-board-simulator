@@ -1,0 +1,19 @@
+{
+  "title": "MQ-2 gaz sensörü: ısınma sonrası temiz hava ve yüksek gaz alarmı",
+  "source": "builtin:ai-gas",
+  "until": "24s",
+  "expect": [
+    "MQ-2 preheating",
+    "Gas AO: (1[0-5]\\d|[89]\\d) DO: 1 OK",
+    "Gas AO: [789]\\d\\d DO: 0 ALARM"
+  ],
+  "inputs": [
+    {
+      "at": "22500ms",
+      "part": "gas1",
+      "action": "set",
+      "key": "ppm",
+      "value": 5000
+    }
+  ]
+}

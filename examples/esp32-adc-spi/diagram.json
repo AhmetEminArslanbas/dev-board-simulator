@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "parts": [
+    { "id": "esp32", "type": "esp32-devkit", "x": 0, "y": 0 },
+    { "id": "pot1", "type": "potentiometer", "x": -200, "y": 120, "props": { "value": 0.5 } },
+    { "id": "max1", "type": "max7219", "x": 300, "y": -40 }
+  ],
+  "wires": [
+    { "from": "esp32.3V3", "to": "pot1.VCC", "color": "#d63031" },
+    { "from": "esp32.GND.1", "to": "pot1.GND", "color": "#222222" },
+    { "from": "esp32.D34", "to": "pot1.SIG", "color": "#2d7dff" },
+    { "from": "esp32.VIN", "to": "max1.VCC", "color": "#d63031" },
+    { "from": "esp32.GND.2", "to": "max1.GND", "color": "#222222" },
+    { "from": "esp32.D23", "to": "max1.DIN", "color": "#ff9f1a" },
+    { "from": "esp32.D18", "to": "max1.CLK", "color": "#2ecc71" },
+    { "from": "esp32.D5", "to": "max1.CS", "color": "#a55eea" }
+  ],
+  "sketches": {}
+}

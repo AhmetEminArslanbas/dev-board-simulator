@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "parts": [
+    { "id": "esp", "type": "esp32-devkit", "x": 0, "y": 0 },
+    { "id": "phone", "type": "ble-phone", "x": 400, "y": 40 },
+    { "id": "pot1", "type": "potentiometer", "x": -200, "y": 120, "props": { "value": 0.5 } },
+    { "id": "led", "type": "led", "x": 374, "y": -170, "props": { "color": "green" } },
+    { "id": "r1", "type": "resistor", "x": 270, "y": -120, "props": { "resistance": 220 } }
+  ],
+  "wires": [
+    { "from": "esp.3V3", "to": "pot1.VCC", "color": "#d63031" },
+    { "from": "esp.GND.2", "to": "pot1.GND", "color": "#222222" },
+    { "from": "esp.D34", "to": "pot1.SIG", "color": "#2d7dff" },
+    { "from": "esp.D23", "to": "r1.1", "color": "#ff9f1a" },
+    { "from": "r1.2", "to": "led.A", "color": "#2ecc71" },
+    { "from": "led.C", "to": "esp.GND.1", "color": "#222222" }
+  ],
+  "sketches": {}
+}

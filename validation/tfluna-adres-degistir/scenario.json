@@ -1,0 +1,24 @@
+{
+  "title": "Kullanıcı çizimi i2cAddresChange: TF-Luna adres 0x10 -> 0x11",
+  "source": "sketch:i2cAddresChange",
+  "libraries": [
+    "TFLI2C"
+  ],
+  "until": "3s",
+  "expect": [
+    "Adres degisti\\.",
+    "Islem tamam"
+  ],
+  "notExpect": [
+    "bulunamadi"
+  ],
+  "state": [
+    {
+      "part": "lidar",
+      "key": "address",
+      "kind": "number",
+      "min": 17,
+      "max": 17
+    }
+  ]
+}

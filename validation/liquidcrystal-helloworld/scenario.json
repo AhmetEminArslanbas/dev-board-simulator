@@ -1,0 +1,14 @@
+{
+  "title": "LiquidCrystal HelloWorld (paralel 4 bit)",
+  "source": "LiquidCrystal/examples/HelloWorld/HelloWorld.ino",
+  "until": "2s",
+  "expect": [],
+  "state": [
+    {
+      "part": "lcd1",
+      "key": "characters",
+      "kind": "text",
+      "matches": "hello, world!"
+    }
+  ]
+}

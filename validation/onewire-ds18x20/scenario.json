@@ -1,0 +1,10 @@
+{
+  "title": "OneWire DS18x20_Temperature: ROM ve sıcaklık",
+  "source": "OneWire/examples/DS18x20_Temperature/DS18x20_Temperature.ino",
+  "until": "6s",
+  "expect": [
+    "ROM =",
+    "DS18B20",
+    "Temperature = 25\\.0"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "title": "Adafruit BMP280 bmp280test",
+  "source": "Adafruit_BMP280_Library/examples/bmp280test/bmp280test.ino",
+  "until": "4s",
+  "expect": [
+    "Temperature = 24\\.\\d+",
+    "Pressure = 1013\\d\\d\\.\\d+ Pa"
+  ],
+  "notExpect": [
+    "Could not find"
+  ]
+}

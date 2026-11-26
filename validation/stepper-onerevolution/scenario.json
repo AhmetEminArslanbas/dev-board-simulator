@@ -1,0 +1,27 @@
+{
+  "title": "Stepper stepper_oneRevolution: 200 adım ileri",
+  "source": "Stepper/examples/stepper_oneRevolution/stepper_oneRevolution.ino",
+  "until": "1300ms",
+  "expect": [
+    "^clockwise$"
+  ],
+  "state": [
+    {
+      "part": "mot",
+      "key": "angle",
+      "kind": "number",
+      "min": 30,
+      "max": 40
+    }
+  ],
+  "pins": [
+    {
+      "part": "uno",
+      "pin": "8",
+      "check": "edges",
+      "min": 45,
+      "max": 55,
+      "count": 1
+    }
+  ]
+}

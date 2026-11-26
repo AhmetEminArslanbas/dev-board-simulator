@@ -1,0 +1,18 @@
+{
+  "title": "DHTtester: DHT11 26 C / %55",
+  "source": "DHT_sensor_library/examples/DHTtester/DHTtester.ino",
+  "patches": [
+    {
+      "find": "#define DHTTYPE DHT22",
+      "replace": "#define DHTTYPE DHT11"
+    }
+  ],
+  "until": "6s",
+  "expect": [
+    "Humidity: 55\\.00%\\s+Temperature: 26\\.00"
+  ],
+  "notExpect": [
+    "Failed to read"
+  ],
+  "note": "Örnek DHT22 için yazılmış; yalnız DHTTYPE DHT11 yapıldı."
+}

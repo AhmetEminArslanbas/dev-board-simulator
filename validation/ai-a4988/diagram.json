@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "drv1",
+      "type": "a4988",
+      "x": 340,
+      "y": 0
+    },
+    {
+      "id": "bat1",
+      "type": "battery",
+      "x": 340,
+      "y": 240,
+      "props": {
+        "voltage": 12
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "uno.5V",
+      "to": "drv1.VDD"
+    },
+    {
+      "from": "uno.GND.1",
+      "to": "drv1.GND.2"
+    },
+    {
+      "from": "bat1.+",
+      "to": "drv1.VMOT"
+    },
+    {
+      "from": "bat1.-",
+      "to": "drv1.GND.1"
+    },
+    {
+      "from": "uno.GND.2",
+      "to": "drv1.GND.1"
+    },
+    {
+      "from": "drv1.RESET",
+      "to": "drv1.SLEEP"
+    },
+    {
+      "from": "uno.2",
+      "to": "drv1.DIR"
+    },
+    {
+      "from": "uno.3",
+      "to": "drv1.STEP"
+    },
+    {
+      "from": "uno.4",
+      "to": "drv1.EN"
+    }
+  ],
+  "sketches": {}
+}

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "parts": [
+    { "id": "esp32", "type": "esp32-devkit", "x": 0, "y": 0 },
+    { "id": "lcd1", "type": "lcd1602-i2c", "x": 300, "y": -40, "props": { "address": "0x27" } }
+  ],
+  "wires": [
+    { "from": "esp32.GND.1", "to": "lcd1.GND", "color": "#222222" },
+    { "from": "esp32.VIN", "to": "lcd1.VCC", "color": "#d63031" },
+    { "from": "esp32.D21", "to": "lcd1.SDA", "color": "#2d7dff" },
+    { "from": "esp32.D22", "to": "lcd1.SCL", "color": "#ff9f1a" }
+  ],
+  "sketches": {}
+}

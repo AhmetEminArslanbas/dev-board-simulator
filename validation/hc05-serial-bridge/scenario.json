@@ -1,0 +1,33 @@
+{
+  "title": "HC-05 seri köprü: telefon <-> HC-05 <-> SoftwareSerial <-> Serial",
+  "source": "core:avr/SoftwareSerial/examples/SoftwareSerialExample/SoftwareSerialExample.ino",
+  "until": "5s",
+  "expect": [
+    "Goodnight moon!",
+    "^hello from phone$"
+  ],
+  "state": [
+    {
+      "part": "phone",
+      "key": "lines",
+      "kind": "text",
+      "matches": "Z"
+    }
+  ],
+  "inputs": [
+    {
+      "at": "3s",
+      "part": "phone",
+      "action": "text",
+      "key": "send",
+      "text": "hello from phone"
+    },
+    {
+      "at": "4s",
+      "part": "uno",
+      "action": "serial",
+      "text": "Z"
+    }
+  ],
+  "note": "HC-05 veri modu hızı 4800 ayarlı, çünkü örnek mySerial.begin(4800) kullanır. PC tarafından tek bayt yollanır: SoftwareSerial gönderirken kesmeleri kapattığı için 57600 baudluk seri hat art arda baytı kaçırır (gerçek donanımda da)."
+}

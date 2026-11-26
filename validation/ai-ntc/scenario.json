@@ -1,0 +1,18 @@
+{
+  "title": "NTC termistör: 24 C ve 45 C sıcaklık okuması",
+  "source": "builtin:ai-ntc",
+  "until": "2s",
+  "expect": [
+    "Temp: 2[2-6]\\.\\d C",
+    "Temp: 4[3-7]\\.\\d C"
+  ],
+  "inputs": [
+    {
+      "at": "1s",
+      "part": "ntc1",
+      "action": "set",
+      "key": "temperature",
+      "value": 45
+    }
+  ]
+}

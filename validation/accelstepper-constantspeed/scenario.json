@@ -1,0 +1,16 @@
+{
+  "title": "AccelStepper ConstantSpeed: 50 adım/s",
+  "source": "AccelStepper/examples/ConstantSpeed/ConstantSpeed.pde",
+  "until": "2s",
+  "expect": [],
+  "pins": [
+    {
+      "part": "uno",
+      "pin": "2",
+      "check": "period",
+      "min": 79,
+      "max": 81,
+      "count": 10
+    }
+  ]
+}

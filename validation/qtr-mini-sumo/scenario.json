@@ -1,0 +1,21 @@
+{
+  "title": "Kullanıcı çizimi mini_sumo_ilk_2_siyah_: QTR-8RC (QTRSensors, RC tipi)",
+  "source": "sketch:mini_sumo_ilk_2_siyah_",
+  "libraries": [
+    "QTRSensors"
+  ],
+  "until": "8s",
+  "expect": [
+    "calibre etti"
+  ],
+  "inputs": [
+    {
+      "at": "1s",
+      "part": "qtr",
+      "action": "set",
+      "key": "r1",
+      "value": 0
+    }
+  ],
+  "note": "Çizim yalnız \"calibre etti\" yazar; kalibrasyon QTR kütüphanesinin RC şarj/deşarj ölçümüne dayanır."
+}

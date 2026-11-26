@@ -1,0 +1,10 @@
+{
+  "title": "Bolder Flight SBUS: Mega Serial2 üzerinden 16 kanal (8E2, 100000 baud)",
+  "source": "Bolder_Flight_Systems_SBUS/examples/arduino/sbus_example/sbus_example.ino",
+  "libraries": ["Bolder_Flight_Systems_SBUS"],
+  "until": "1s",
+  "expect": ["^1500\t992\t172\t992\t", "^1500\t1811\t172\t"],
+  "notExpect": ["\t1\t1\r?$"],
+  "inputs": [{ "at": "500ms", "part": "sbus", "action": "set", "key": "ch2", "value": 1811 }],
+  "note": "AVR UART'ında donanım evirici yok; alıcı 'inverted: false' (eviricili alıcı / harici transistör) bağlanır."
+}

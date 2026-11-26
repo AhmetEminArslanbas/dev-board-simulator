@@ -1,0 +1,11 @@
+{
+  "title": "ESP32 WiFiClientBasic: Wi-Fi bağlanır, TCP bağlantısı reddedilir",
+  "source": "core:esp32/WiFi/examples/WiFiClientBasic/WiFiClientBasic.ino",
+  "until": "14s",
+  "expect": [
+    "WiFi connected",
+    "IP address:",
+    "Connecting to 192\\.168\\.1\\.10",
+    "Connection failed"
+  ]
+}

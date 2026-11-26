@@ -1,0 +1,14 @@
+{
+  "title": "MD_MAX72XX MD_MAX72xx_Test: 11 modüllük zincir",
+  "source": "MD_MAX72XX/examples/MD_MAX72xx_Test/MD_MAX72xx_Test.ino",
+  "until": "3s",
+  "expect": [],
+  "state": [
+    {
+      "part": "max1",
+      "key": "rows",
+      "kind": "nonzero",
+      "min": 1
+    }
+  ]
+}

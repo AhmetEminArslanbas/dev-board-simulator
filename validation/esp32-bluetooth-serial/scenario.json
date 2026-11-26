@@ -1,0 +1,26 @@
+{
+  "title": "ESP32 BluetoothSerial SerialToSerialBT: telefondan gelen metin seriye",
+  "source": "core:esp32/BluetoothSerial/examples/SerialToSerialBT/SerialToSerialBT.ino",
+  "until": "14s",
+  "expect": [
+    "The device with name \"ESP32-BT-Slave\" is started",
+    "hello from phone"
+  ],
+  "state": [
+    {
+      "part": "phone",
+      "key": "connected",
+      "kind": "number",
+      "min": 1
+    }
+  ],
+  "inputs": [
+    {
+      "at": "9s",
+      "part": "phone",
+      "action": "text",
+      "key": "send",
+      "text": "hello from phone"
+    }
+  ]
+}

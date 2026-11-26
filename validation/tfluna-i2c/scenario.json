@@ -1,0 +1,14 @@
+{
+  "title": "TFLI2C örneği: TF-Luna mesafe 250 cm",
+  "source": "TFLI2C/example/TFLI2C_example.ino",
+  "libraries": [
+    "TFLI2C"
+  ],
+  "until": "5s",
+  "expect": [
+    "Dist: 250 \\| Flux: 1800 \\| Temp: 28"
+  ],
+  "notExpect": [
+    "Fail"
+  ]
+}

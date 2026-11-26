@@ -1,0 +1,14 @@
+{
+  "title": "LedControl LCDemo7Segment: MAX7219 7 segment",
+  "source": "LedControl/examples/LCDemo7Segment/LCDemo7Segment.ino",
+  "until": "3s",
+  "expect": [],
+  "state": [
+    {
+      "part": "max1",
+      "key": "rows",
+      "kind": "nonzero",
+      "min": 1
+    }
+  ]
+}

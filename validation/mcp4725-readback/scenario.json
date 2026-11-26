@@ -1,0 +1,14 @@
+{
+  "title": "Adafruit_MCP4725: VOUT A0 ile geri okunur",
+  "source": "builtin:Mcp4725Readback",
+  "libraries": [
+    "Adafruit_MCP4725"
+  ],
+  "until": "3s",
+  "expect": [
+    "code 0 adc 0",
+    "code 1024 adc 25[0-9]",
+    "code 2048 adc 51[0-9]",
+    "code 3072 adc 76[0-9]"
+  ]
+}

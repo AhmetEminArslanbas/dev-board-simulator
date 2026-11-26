@@ -1,0 +1,28 @@
+{
+  "title": "IRremote ReceiveDemo: NEC komutu çözülür",
+  "source": "IRremote/examples/ReceiveDemo/ReceiveDemo.ino",
+  "until": "3s",
+  "patches": [
+    {
+      "find": "#include \"PinDefinitionsAndMore.h\"",
+      "replace": "#define IR_RECEIVE_PIN 2"
+    }
+  ],
+  "note": "Örnek komşu PinDefinitionsAndMore.h dosyasını ister; derleyici tek dosya aldığı için başlık Uno için IR_RECEIVE_PIN 2 tanımına indirildi.",
+  "expect": [
+    "Protocol=NEC"
+  ],
+  "inputs": [
+    {
+      "at": "1s",
+      "part": "remote1",
+      "action": "press",
+      "value": 69
+    },
+    {
+      "at": "1200ms",
+      "part": "remote1",
+      "action": "release"
+    }
+  ]
+}
