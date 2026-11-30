@@ -1,4 +1,4 @@
-import { NS_PER_S, Part, PartState, Pin, RadioFrame, RadioNode, ScheduledEvent, UartRx, UartTx, ms, t } from '@sim/core';
+import { NS_PER_S, Part, PartInputAction, PartState, Pin, RadioFrame, RadioNode, ScheduledEvent, UartRx, UartTx, ms, t } from '@sim/core';
 import { hasSource, warnUnpowered, watchLogicInputs, watchSupply } from './diagnostics';
 
 const LOGIC_HIGH = 3.3;
@@ -101,6 +101,10 @@ export class E32 extends Part implements RadioNode {
 
   get fixedTransmission(): boolean {
     return (this.params[4] & 0x80) !== 0;
+  }
+
+  handleInput(action: PartInputAction, value?: number, key?: string): void {
+    if (action === 'set' && key === 'extraDistance' && value !== undefined) this.extraDistanceM = Math.min(100_000, Math.max(0, value));
   }
 
   getState(): PartState {

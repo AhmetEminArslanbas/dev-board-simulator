@@ -985,7 +985,7 @@ Object.assign(VISUALS, {
     tag: 'sim-e32',
     label: 'EBYTE E32 LoRa (UART)',
     category: 'Kablosuz',
-    fields: [{ key: 'extraDistance', label: t('Ek mesafe', 'Extra distance'), kind: 'range', min: 0, max: 100000, step: 10, default: 0, unit: 'm', log: true }],
+    fields: [{ key: 'extraDistance', label: t('Ek mesafe', 'Extra distance'), kind: 'range', min: 0, max: 100000, step: 10, default: 0, unit: 'm', live: true, log: true }],
     applyState: (el, s) => {
       el.info = s.powered
         ? [t(`mod ${s.mode}  kanal ${s.channel}`, `mode ${s.mode}  ch ${s.channel}`), t(`adr ${s.address}  ${s.baud} baud`, `addr ${s.address}  ${s.baud} baud`), `AUX ${s.aux ? 'H' : 'L'}  TX ${s.sent} RX ${s.received}`]
@@ -1056,7 +1056,7 @@ Object.assign(VISUALS, {
   },
   battery: {
     tag: 'sim-battery',
-    label: t('Batarya / harici besleme', 'Battery / external supply'),
+    label: t('Pil / batarya (harici besleme)', 'Battery / external supply'),
     category: 'Temel',
     fields: [liveRange('voltage', t('Gerilim', 'Voltage'), 0, 48, 0.1, 12, 'V')],
     applyState: (el, s) => {

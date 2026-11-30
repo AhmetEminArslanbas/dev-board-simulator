@@ -12,6 +12,8 @@ import { loadProjectDir } from '@sim/project/node';
 setEsp32HostFactory(() => new NodeEsp32Host());
 
 export const VALIDATION_DIR = path.dirname(fileURLToPath(import.meta.url));
+/** Folder holding the scenario folders; `VALIDATION_ROOT` points it elsewhere (e.g. the training-curriculum solutions). */
+export const SCENARIO_ROOT = process.env.VALIDATION_ROOT ? path.resolve(process.env.VALIDATION_ROOT) : VALIDATION_DIR;
 
 export type PinCheckKind = 'period' | 'high-time' | 'low-time' | 'edges' | 'byte-time';
 
@@ -78,6 +80,10 @@ export interface Scenario {
   patches?: { find: string; replace: string }[];
   note?: string;
   knownFailure?: string;
+  /** Regexes that must each match some circuit diagnostic (warning/error) raised during the run. */
+  warnings?: string[];
+  /** Fail on any diagnostic not matched by `warnings` (a correct circuit should stay silent). */
+  strictWarnings?: boolean;
 }
 
 export type ScenarioStatus = 'pass' | 'fail' | 'known' | 'xpass';
@@ -87,24 +93,25 @@ export interface ScenarioResult {
   status: ScenarioStatus;
   problems: string[];
   serialTail: string[];
+  diagnostics?: string[];
   realtimePct: number;
   wallMs: number;
 }
 
 export function listScenarios(filter?: string): string[] {
-  return readdirSync(VALIDATION_DIR, { withFileTypes: true })
-    .filter((d) => d.isDirectory() && existsSync(path.join(VALIDATION_DIR, d.name, 'scenario.json')))
+  return readdirSync(SCENARIO_ROOT, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && existsSync(path.join(SCENARIO_ROOT, d.name, 'scenario.json')))
     .map((d) => d.name)
     .filter((name) => !filter || name.includes(filter))
     .sort();
 }
 
 export function loadScenario(name: string): Scenario {
-  return JSON.parse(readFileSync(path.join(VALIDATION_DIR, name, 'scenario.json'), 'utf8').replace(/^﻿/, '')) as Scenario;
+  return JSON.parse(readFileSync(path.join(SCENARIO_ROOT, name, 'scenario.json'), 'utf8').replace(/^﻿/, '')) as Scenario;
 }
 
 export function scenarioUsesEsp32(name: string): boolean {
-  const project = loadProjectDir(path.join(VALIDATION_DIR, name));
+  const project = loadProjectDir(path.join(SCENARIO_ROOT, name));
   return project.parts.some((p) => p.type.startsWith('esp32'));
 }
 
@@ -147,14 +154,17 @@ export function resolveSource(source: string): string {
   return path.join(dataDir(), 'user', 'libraries', ...source.split('/'));
 }
 
-function readSketch(source: string, scenario: Scenario): string {
-  let code = source.startsWith('sketch:') ? readSketchFolder(source.slice(7)) : readFileSync(resolveSource(source), 'utf8').replace(/^﻿/, '');
+function readSketch(source: string, scenario: Scenario, dir: string): string {
+  const file = source.startsWith('local:') ? path.join(dir, source.slice(6)) : source.startsWith('sketch:') ? null : resolveSource(source);
+  let code = file ? readFileSync(file, 'utf8').replace(/^﻿/, '') : readSketchFolder(source.slice(7));
   for (const { find, replace } of scenario.patches ?? []) {
     if (!code.includes(find)) throw new Error(`patch hedefi sketch'te yok: ${find}`);
     code = code.split(find).join(replace);
   }
   return code;
 }
+
+const diagnosticsOf = new Map<string, string[]>();
 
 interface Edge {
   t: number;
@@ -261,7 +271,7 @@ function boardParts(project: ProjectDef): PartDef[] {
 
 export async function runScenario(name: string): Promise<ScenarioResult> {
   const scenario = loadScenario(name);
-  const dir = path.join(VALIDATION_DIR, name);
+  const dir = path.join(SCENARIO_ROOT, name);
   const project = loadProjectDir(dir);
   const boards = boardParts(project);
   const sources = typeof scenario.source === 'string' ? { [boards[0].id]: scenario.source } : scenario.source;
@@ -277,7 +287,7 @@ export async function runScenario(name: string): Promise<ScenarioResult> {
     for (const board of boards) {
       const source = sources[board.id];
       if (!source) throw new Error(`${board.id} için kaynak yok`);
-      const result = await compileWithLibraries(cli, { code: readSketch(source, scenario), fqbn: boardFqbn(board.type)! });
+      const result = await compileWithLibraries(cli, { code: readSketch(source, scenario, dir), fqbn: boardFqbn(board.type)! });
       const firmware = result.hex ?? result.uf2 ?? result.bin;
       if (!result.success || !firmware) {
         problems.push(`${board.id} derleme hatası:\n${result.output.split('\n').slice(-12).join('\n')}`);
@@ -312,6 +322,12 @@ export async function runScenario(name: string): Promise<ScenarioResult> {
     for (const re of scenario.notExpect ?? []) if (new RegExp(re, 'm').test(text)) problems.push(`istenmeyen çıktı var: /${re}/`);
     for (const check of scenario.pins ?? []) problems.push(...evaluatePin(check, recorded.get(`${check.part}.${check.pin}@${threshold(check)}`)!));
     for (const check of scenario.state ?? []) problems.push(...evaluateState(sim, check));
+    const diagnostics = sim.circuit.getDiagnostics().map((d) => `[${d.level}] ${d.message}${d.hint ? ` — ${d.hint}` : ''}`);
+    diagnosticsOf.set(name, diagnostics);
+    for (const re of scenario.warnings ?? []) if (!diagnostics.some((d) => new RegExp(re).test(d))) problems.push(`beklenen uyarı yok: /${re}/`);
+    if (scenario.strictWarnings) {
+      for (const d of diagnostics) if (!(scenario.warnings ?? []).some((re) => new RegExp(re).test(d))) problems.push(`beklenmeyen uyarı: ${d}`);
+    }
     for (const check of scenario.eeprom ?? []) {
       const value = sim.getPart<AvrBoard>(check.part).readEeprom(check.address);
       if (value < check.min || value > check.max) problems.push(`${check.part} EEPROM[${check.address}] = ${value} (beklenen ${check.min}..${check.max})`);
@@ -326,5 +342,5 @@ function finish(name: string, scenario: Scenario, problems: string[], serial: Ma
   const failed = problems.length > 0;
   const status: ScenarioStatus = scenario.knownFailure ? (failed ? 'known' : 'xpass') : failed ? 'fail' : 'pass';
   const lines = [...serial.values()].join('\n').replace(/\r/g, '').split('\n').filter(Boolean);
-  return { name, status, problems, serialTail: lines.slice(-Number(process.env.VALIDATION_TAIL ?? 10)), realtimePct, wallMs };
+  return { name, status, problems, serialTail: lines.slice(-Number(process.env.VALIDATION_TAIL ?? 10)), realtimePct, wallMs, diagnostics: diagnosticsOf.get(name) };
 }

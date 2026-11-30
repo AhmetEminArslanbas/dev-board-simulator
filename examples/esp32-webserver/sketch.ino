@@ -33,13 +33,13 @@ void setup() {
   pinMode(LED_PIN, OUTPUT);
   WiFi.begin(ssid, password);
   while (WiFi.status() != WL_CONNECTED) delay(100);
-  Serial.print("Open http://");
+  Serial.print("Kartin IP adresi (sanal ag): ");
   Serial.println(WiFi.localIP());
   server.on("/", handleRoot);
   server.on("/led", handleLed);
   server.onNotFound([] { server.send(404, "text/plain", "Not found"); });
   server.begin();
-  Serial.println("server started");
+  Serial.println("server started -- bilgisayarda acmak icin ust cubuktaki Web sayfasi dugmesine tikla");
 }
 
 void loop() {

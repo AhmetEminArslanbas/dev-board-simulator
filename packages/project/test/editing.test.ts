@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addPart, addWire, buildSimulation, newProject, removePart, removeWire, rotatePart } from '@sim/project';
+import { addPart, addWire, buildSimulation, newProject, removePart, removeWire, renamePart, rotatePart } from '@sim/project';
 
 describe('project editing', () => {
   it('creates a project with a board and a blank sketch', () => {
@@ -41,5 +41,35 @@ describe('project editing', () => {
     p = removePart(p, 'uno');
     expect(p.sketches).toEqual({});
     expect(removeWire(addWire(p, { from: 'led1.A', to: 'led1.C' }), 0).wires).toHaveLength(0);
+  });
+});
+
+describe('renamePart', () => {
+  it('moves wires and the sketch to the new id', () => {
+    let p = newProject('arduino-uno');
+    p = addPart(p, { type: 'led', x: 0, y: 0 });
+    p = addWire(p, { from: 'uno.13', to: 'led1.A' });
+    p = renamePart(p, 'uno', 'tx');
+    expect(p.parts.map((x) => x.id)).toEqual(['tx', 'led1']);
+    expect(p.wires[0]).toMatchObject({ from: 'tx.13', to: 'led1.A' });
+    expect(Object.keys(p.sketches)).toEqual(['tx']);
+  });
+
+  it('rejects invalid or duplicate names', () => {
+    let p = addPart(newProject('arduino-uno'), { type: 'led', x: 0, y: 0 });
+    for (const bad of ['led1', '1abc', 'a b', 'a.b', '']) expect(renamePart(p, 'uno', bad)).toBe(p);
+  });
+});
+describe('multi-board slice', () => {
+  const twoUnos = (wires: [string, string][]) => {
+    let p = newProject('arduino-uno');
+    p = addPart(p, { type: 'arduino-uno', x: 300, y: 0 });
+    for (const [from, to] of wires) p = addWire(p, { from, to });
+    return buildSimulation(p);
+  };
+
+  it('uses the short slice only when GPIO pins of two boards share a net', () => {
+    expect(twoUnos([['uno.GND.1', 'uno1.GND.1'], ['uno.5V', 'uno1.5V']]).devicesLinked()).toBe(false);
+    expect(twoUnos([['uno.GND.1', 'uno1.GND.1'], ['uno.10', 'uno1.11']]).devicesLinked()).toBe(true);
   });
 });

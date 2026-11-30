@@ -133,6 +133,27 @@ export function updatePart(project: ProjectDef, id: string, change: Partial<Part
   return { ...project, parts: project.parts.map((p) => (p.id === id ? { ...p, ...change } : p)) };
 }
 
+/** Part ids end up in wire refs (`id.pin`), sketch file names (`id.ino`) and C-like tab names. */
+export const isValidPartId = (id: string): boolean => /^[A-Za-z_][A-Za-z0-9_-]{0,31}$/.test(id);
+
+/** Renames a part and rewrites every wire and sketch that refers to it; unchanged if `newId` is invalid or taken. */
+export function renamePart(project: ProjectDef, oldId: string, newId: string): ProjectDef {
+  if (oldId === newId || !isValidPartId(newId) || project.parts.some((p) => p.id === newId)) return project;
+  if (!project.parts.some((p) => p.id === oldId)) return project;
+  const ref = (r: string) => (partOf(r) === oldId ? `${newId}.${pinOf(r)}` : r);
+  const sketches = { ...project.sketches };
+  if (oldId in sketches) {
+    sketches[newId] = sketches[oldId];
+    delete sketches[oldId];
+  }
+  return {
+    ...project,
+    parts: project.parts.map((p) => (p.id === oldId ? { ...p, id: newId } : p)),
+    wires: project.wires.map((w) => ({ ...w, from: ref(w.from), to: ref(w.to) })),
+    sketches,
+  };
+}
+
 export function rotatePart(project: ProjectDef, id: string): ProjectDef {
   const part = project.parts.find((p) => p.id === id);
   return part ? updatePart(project, id, { rotate: ((part.rotate ?? 0) + 90) % 360 }) : project;

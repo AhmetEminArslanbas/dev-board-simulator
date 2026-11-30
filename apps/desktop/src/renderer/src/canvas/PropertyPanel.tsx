@@ -25,6 +25,8 @@ interface Props {
   onTextSend(id: string, key: string, text: string): void;
   onWireColor(index: number, color: string): void;
   onRotate(id: string): void;
+  /** Returns false when the new id is invalid or already used. */
+  onRename(id: string, newId: string): boolean;
   onDelete(): void;
   onClose(): void;
 }
@@ -226,6 +228,7 @@ export function PropertyPanel({
   onTextSend,
   onWireColor,
   onRotate,
+  onRename,
   onDelete,
   onClose,
 }: Props) {
@@ -267,6 +270,27 @@ export function PropertyPanel({
       <div className="pp-title">
         {visual?.label ?? part.type} <span className="muted">({part.id})</span>
       </div>
+      <label className="pp-row">
+        <span title={t('Kodda ve tellerde kullanılan ad; kartlarda sketch dosyasının adı da olur (tx → tx.ino)', 'Name used in wires and code; for boards also the sketch file name (tx → tx.ino)')}>
+          {t('Ad (ID)', 'Name (ID)')}
+        </span>
+        <span className="pp-text">
+          <input
+            type="text"
+            disabled={!editable}
+            defaultValue={part.id}
+            key={'id.' + part.id}
+            onBlur={(e) => {
+              const next = e.target.value.trim();
+              if (next !== part.id && !onRename(part.id, next)) {
+                e.target.value = part.id;
+                window.alert(t('Ad harfle başlamalı, yalnız harf/rakam/_/- içermeli ve başka parçada kullanılmamalı.', 'The name must start with a letter, contain only letters/digits/_/- and be unique.'));
+              }
+            }}
+            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+          />
+        </span>
+      </label>
       {visual?.fields?.map((field) => {
         const value = values[field.key] ?? field.default;
         const disabled = !editable && !field.live;

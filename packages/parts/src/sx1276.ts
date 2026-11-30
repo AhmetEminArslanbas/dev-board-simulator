@@ -211,6 +211,7 @@ export class Sx1276 extends Part implements SpiTarget, RadioNode {
     } else if (!low && this.inReset) {
       this.inReset = false;
       this.readyAt = this.sim.now + RESET_RECOVERY;
+      this.updateDio();
     }
   }
 

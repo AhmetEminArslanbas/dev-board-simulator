@@ -33,13 +33,13 @@ void setup() {
   pinMode(LED_PIN, OUTPUT);
   WiFi.begin(ssid, password);
   while (WiFi.status() != WL_CONNECTED) delay(100);
-  Serial.print("Open http://");
+  Serial.print("Board IP (virtual network): ");
   Serial.println(WiFi.localIP());
   server.on("/", handleRoot);
   server.on("/led", handleLed);
   server.onNotFound([] { server.send(404, "text/plain", "Not found"); });
   server.begin();
-  Serial.println("server started");
+  Serial.println("server started -- open it on this computer with the Web page button in the toolbar");
 }
 
 void loop() {

@@ -19,6 +19,7 @@ async function main(): Promise<number> {
     console.log(`${LABEL[result.status].padEnd(8)} ${name.padEnd(36)} %${result.realtimePct.toFixed(0).padStart(4)}  ${(result.wallMs / 1000).toFixed(1)} s`);
     if (verbose || result.status === 'fail' || result.status === 'xpass') {
       for (const problem of result.problems) console.log(`    - ${problem}`);
+      if (verbose) for (const d of result.diagnostics ?? []) console.log(`    ! ${d}`);
       if (result.serialTail.length) console.log(`    son seri satırlar:\n${result.serialTail.map((l) => `      | ${l}`).join('\n')}`);
     }
   }

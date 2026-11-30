@@ -107,6 +107,8 @@ export class ArduinoCli {
   readonly workDir: string;
   private libraryCache: { dirs: string[]; hash: string } | null = null;
   private cleaned = false;
+  private librariesSeeded = false;
+  private indexesChecked = false;
 
   constructor(readonly options: ArduinoCliOptions) {
     this.workDir = options.workDir ?? path.join(options.dataDir, 'work');
@@ -120,7 +122,8 @@ export class ArduinoCli {
       ARDUINO_DIRECTORIES_DOWNLOADS: path.join(dataDir, 'staging'),
       ARDUINO_DIRECTORIES_USER: path.join(dataDir, 'user'),
       ARDUINO_UPDATER_ENABLE_NOTIFICATION: 'false',
-      ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS: BOARD_MANAGER_URLS.join(','),
+      // arduino-cli splits list-valued env vars on spaces; a comma-joined value becomes one broken URL (404).
+      ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS: BOARD_MANAGER_URLS.join(' '),
     };
   }
 
@@ -174,7 +177,49 @@ export class ArduinoCli {
     return true;
   }
 
+  /**
+   * Copies bundled libraries (`<seedDir>/user/libraries/*`) the user folder lacks, once per process, so sketches using
+   * the common libraries compile offline on a fresh install. Existing folders are never touched.
+   */
+  seedLibraries(): string[] {
+    if (this.librariesSeeded) return [];
+    this.librariesSeeded = true;
+    const seedLibs = this.options.seedDir && path.join(this.options.seedDir, 'user', 'libraries');
+    if (!seedLibs || !existsSync(seedLibs)) return [];
+    const target = path.join(this.options.dataDir, 'user', 'libraries');
+    const copied: string[] = [];
+    for (const entry of readdirSync(seedLibs, { withFileTypes: true })) {
+      if (!entry.isDirectory() || existsSync(path.join(target, entry.name))) continue;
+      cpSync(path.join(seedLibs, entry.name), path.join(target, entry.name), { recursive: true, force: false });
+      copied.push(entry.name);
+    }
+    return copied;
+  }
+
+  /**
+   * arduino-cli prints "Error initializing instance: Loading index file …" into every compile while a board manager
+   * index (`package_<name>_index.json`) is missing: fetch them once per process (best effort; offline it stays noisy).
+   */
+  async ensureBoardIndexes(): Promise<void> {
+    if (this.indexesChecked) return;
+    this.indexesChecked = true;
+    const dataDir = path.join(this.options.dataDir, 'data');
+    const files = ['package_index.json', ...BOARD_MANAGER_URLS.map((url) => url.slice(url.lastIndexOf('/') + 1))];
+    if (files.every((file) => existsSync(path.join(dataDir, file)))) return;
+    await this.run(['core', 'update-index']);
+  }
+
+  /**
+   * `lib install` needs the library index, which a fresh data dir does not have (only `core update-index` ran, if
+   * anything): fetch it first when missing, and refresh it once when an install still fails (stale index).
+   */
   async installLibrary(name: string): Promise<RunResult> {
+    const index = path.join(this.options.dataDir, 'data', 'library_index.json');
+    if (!existsSync(index)) await this.run(['lib', 'update-index']);
+    const first = await this.run(['lib', 'install', name]);
+    if (first.code === 0) return first;
+    const update = await this.run(['lib', 'update-index']);
+    if (update.code !== 0) return { ...first, stderr: `${first.stderr}\n${update.stderr}`.trim() };
     return this.run(['lib', 'install', name]);
   }
 
@@ -384,6 +429,8 @@ export async function compileWithLibraries(
 ): Promise<CompileWithLibrariesResult> {
   const installed: string[] = [];
   const tried = new Set<string>();
+  cli.seedLibraries();
+  await cli.ensureBoardIndexes();
   for (;;) {
     const result = await cli.compile(request);
     const header = MISSING_HEADER_RE.exec(result.output)?.[1];

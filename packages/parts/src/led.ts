@@ -88,6 +88,31 @@ export class Led extends Part {
     const cathode = this.addPin('C');
     this.diode = this.addElement(new DiodeElement(anode, cathode, FORWARD_VOLTAGE[color], SERIES_RESISTANCE));
     this.diode.onSolved = () => this.onCurrentChange();
+    // Wires are connected after attach, so check on the first event.
+    this.whenAttached(() => this.sim.schedule(0, () => this.checkOpenLeg()));
+  }
+
+  /** One leg wired, the other dangling: the circuit can never close. A fully unwired LED is just unused. */
+  private checkOpenLeg(): void {
+    const { anode, cathode } = this.diode;
+    const alone = (p: typeof anode) => !p.net || p.net.pins.length < 2;
+    const open = alone(anode) ? anode : alone(cathode) ? cathode : undefined;
+    if (!open || (alone(anode) && alone(cathode))) return;
+    const isCathode = open === cathode;
+    this.sim.circuit.warn(
+      `${this.id}:open`,
+      t(
+        `${this.id}: LED'in ${isCathode ? 'C (katot)' : 'A (anot)'} ucu hiçbir yere bağlı değil, devre tamamlanmıyor; LED yanmaz.`,
+        `${this.id}: the LED's ${isCathode ? 'C (cathode)' : 'A (anode)'} leg is not connected, so the circuit is open and the LED cannot light.`,
+      ),
+      'warning',
+      {
+        partId: this.id,
+        hint: isCathode
+          ? t('Kısa bacağı (C, katot) GND\'ye bağla.', 'Connect the short leg (C, cathode) to GND.')
+          : t('Uzun bacağı (A, anot) dirençle bir pine ya da 5V\'a bağla.', 'Connect the long leg (A, anode) to a pin or 5V through a resistor.'),
+      },
+    );
   }
 
   get current(): number {

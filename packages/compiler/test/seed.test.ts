@@ -41,3 +41,50 @@ describe('ArduinoCli.seedCore', () => {
     expect(new ArduinoCli({ cliPath: 'arduino-cli', dataDir }).seedCore('arduino:avr')).toBe(false);
   });
 });
+
+describe('ArduinoCli.seedLibraries', () => {
+  it('copies missing bundled libraries once and keeps the user copies', () => {
+    const seedDir = temp();
+    for (const lib of ['DHT_sensor_library', 'Servo']) {
+      mkdirSync(path.join(seedDir, 'user', 'libraries', lib), { recursive: true });
+      writeFileSync(path.join(seedDir, 'user', 'libraries', lib, 'library.properties'), 'seed');
+    }
+    const dataDir = temp();
+    mkdirSync(path.join(dataDir, 'user', 'libraries', 'Servo'), { recursive: true });
+    writeFileSync(path.join(dataDir, 'user', 'libraries', 'Servo', 'library.properties'), 'user');
+    const cli = new ArduinoCli({ cliPath: 'arduino-cli', dataDir, seedDir });
+
+    expect(cli.seedLibraries()).toEqual(['DHT_sensor_library']);
+    expect(readFileSync(path.join(dataDir, 'user', 'libraries', 'Servo', 'library.properties'), 'utf8')).toBe('user');
+    expect(cli.seedLibraries()).toEqual([]);
+  });
+});
+
+describe('ArduinoCli.installLibrary', () => {
+  class FakeCli extends ArduinoCli {
+    calls: string[] = [];
+    constructor(dataDir: string, private readonly failFirstInstall: boolean) {
+      super({ cliPath: 'arduino-cli', dataDir });
+    }
+    override async run(args: string[]) {
+      this.calls.push(args.join(' '));
+      const fail = args[1] === 'install' && this.failFirstInstall && this.calls.filter((c) => c.startsWith('lib install')).length === 1;
+      return { code: fail ? 1 : 0, stdout: '', stderr: fail ? 'library not found' : '' };
+    }
+  }
+
+  it('fetches the library index first on a fresh data dir', async () => {
+    const cli = new FakeCli(temp(), false);
+    expect((await cli.installLibrary('DHT sensor library')).code).toBe(0);
+    expect(cli.calls).toEqual(['lib update-index', 'lib install DHT sensor library']);
+  });
+
+  it('refreshes the index and retries once when the install fails', async () => {
+    const dataDir = temp();
+    mkdirSync(path.join(dataDir, 'data'), { recursive: true });
+    writeFileSync(path.join(dataDir, 'data', 'library_index.json'), '{}');
+    const cli = new FakeCli(dataDir, true);
+    expect((await cli.installLibrary('Servo')).code).toBe(0);
+    expect(cli.calls).toEqual(['lib install Servo', 'lib update-index', 'lib install Servo']);
+  });
+});

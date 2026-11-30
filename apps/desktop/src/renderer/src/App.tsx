@@ -14,6 +14,7 @@ import {
   removePart,
   removeWire,
   rotatePart,
+  renamePart,
   updatePart,
 } from '@sim/project';
 import { ESP32C3_DEVKIT, ESP32_DEVKIT } from '@sim/mcu-esp32/boards';
@@ -90,6 +91,8 @@ export function App() {
   const [speed, setSpeed] = useState<SpeedSetting>(1);
   const [simTime, setSimTime] = useState(0);
   const [ratio, setRatio] = useState(0);
+  /** Host URLs of ESP32 web servers (QEMU forwards each board's port 80 to a free local port). */
+  const [webUrls, setWebUrls] = useState<string[]>([]);
   const [serial, setSerial] = useState<Record<string, string>>({});
   const [monitorBaud, setMonitorBaud] = useState(0); // 0 = follow the sketch
   const [sketchBauds, setSketchBauds] = useState<Record<string, number>>({});
@@ -165,6 +168,8 @@ export function App() {
         bus.publish(msg);
         setSimTime(msg.time);
         setRatio(msg.ratio);
+        const urls = Object.values(msg.parts).flatMap((st) => (Number(st.webPort) > 0 ? [`http://127.0.0.1:${st.webPort}/`] : []));
+        setWebUrls((prev) => (prev.join() === urls.join() ? prev : urls));
         if (msg.serialBaud) {
           const prefs = serialPrefs.current;
           const changed = Object.keys({ ...prefs.bauds, ...msg.serialBaud }).some((id) => prefs.bauds[id] !== msg.serialBaud![id]);
@@ -514,6 +519,17 @@ export function App() {
         >
           {muted ? '🔇' : '🔊'}
         </button>
+        {status !== 'idle' &&
+          webUrls.map((url) => (
+            <button
+              key={url}
+              className="web-open"
+              onClick={() => window.open(url)}
+              title={t(`Kartın web sunucusunu tarayıcıda aç (${url}). Seri monitördeki 192.168.1.x adresi yalnız sanal ağda geçerlidir.`, `Open the board's web server in the browser (${url}). The 192.168.1.x address in the serial monitor only exists on the virtual network.`)}
+            >
+              🌐 {t('Web sayfası', 'Web page')}
+            </button>
+          ))}
         <span className="sim-clock" title={t('Simülasyon zamanı / gerçek zamana oranı', 'Simulated time / real-time ratio')}>
           {(simTime / 1e9).toFixed(3)} s{status === 'running' ? t(` · %${Math.round(ratio * 100)}`, ` · ${Math.round(ratio * 100)}%`) : ''}
         </span>
@@ -626,6 +642,15 @@ export function App() {
                     wires: projectRef.current!.wires.map((w, i) => (i === index ? { ...w, color } : w)),
                   })
                 }
+                onRename={(id, newId) => {
+                  const next = renamePart(projectRef.current!, id, newId);
+                  if (next === projectRef.current) return false;
+                  applyEdit(next);
+                  setSelection({ kind: 'part', id: newId });
+                  if (activeBoard === id) setActiveBoard(newId);
+                  if (meterPin?.startsWith(id + '.')) setMeterPin(null);
+                  return true;
+                }}
                 onRotate={(id) => {
                   applyEdit(rotatePart(projectRef.current!, id));
                   syncAutoWires(id);

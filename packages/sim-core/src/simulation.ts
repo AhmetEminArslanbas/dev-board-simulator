@@ -30,7 +30,15 @@ export interface ClockedDevice {
 export interface SimulationOptions {
   /** Maximum time devices run between synchronisation points (bounds skew between MCUs). */
   sliceNs?: number;
+  /** Slice used instead when GPIO pins of two MCUs share a net (bit-banged links such as SoftwareSerial need it). */
+  linkedSliceNs?: number;
 }
+
+const POWER_PIN = /^(GND|5V|3V3|3\.3V|VIN|VCC|VBUS|VSYS|IOREF|AREF|ADC_VREF|AGND|RUN|EN|RESET|RST)/i;
+
+/** GPIO pin of a board (supply, ground and reset pins excluded). */
+const isSignalPin = (pin: Pin): boolean =>
+  pin.owner.logicLevel ? pin.owner.logicLevel(pin) !== undefined : !POWER_PIN.test(pin.name);
 
 /**
  * Owns the virtual clock, the circuit and all parts.
@@ -48,9 +56,11 @@ export class Simulation {
   private runningDevice: ClockedDevice | null = null;
   private eventTime: number | null = null;
   readonly sliceNs: number;
+  readonly linkedSliceNs: number;
 
   constructor(options: SimulationOptions = {}) {
     this.sliceNs = options.sliceNs ?? us(100);
+    this.linkedSliceNs = Math.min(this.sliceNs, options.linkedSliceNs ?? us(5));
     this.circuit.clock = () => this.now;
   }
 
@@ -110,6 +120,7 @@ export class Simulation {
 
   runUntil(endNs: number): void {
     this.circuit.build();
+    const slice = this.devicesLinked() ? this.linkedSliceNs : this.sliceNs;
     const queue = this.queue;
     const limit: RunLimit = {
       get version() {
@@ -120,7 +131,7 @@ export class Simulation {
     while (this.currentTime < endNs) {
       const horizon = this.horizon();
       if (horizon <= this.currentTime) break;
-      const target = Math.min(this.currentTime + this.sliceNs, endNs, this.queue.nextTime, horizon);
+      const target = Math.min(this.currentTime + slice, endNs, this.queue.nextTime, horizon);
       for (const device of this.devices) {
         this.runningDevice = device;
         try {
@@ -135,6 +146,23 @@ export class Simulation {
     }
   }
 
+  /**
+   * True when a net joins GPIO pins of two different MCUs. Each MCU then sees the other's pin changes only at
+   * slice boundaries, so a 100 µs slice would garble a 9600-baud bit-banged link (one bit = 104 µs).
+   */
+  devicesLinked(): boolean {
+    if (this.devices.length < 2) return false;
+    const devices = new Set<unknown>(this.devices);
+    for (const net of this.circuit.getNets()) {
+      let first: unknown = null;
+      for (const pin of net.pins) {
+        if (!devices.has(pin.owner) || !isSignalPin(pin)) continue;
+        if (first === null) first = pin.owner;
+        else if (first !== pin.owner) return true;
+      }
+    }
+    return false;
+  }
   /** Earliest `horizonNs` of all devices (Infinity when none limits the simulation). */
   horizon(): number {
     let horizon = Number.POSITIVE_INFINITY;
